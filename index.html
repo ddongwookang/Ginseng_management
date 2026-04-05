@@ -573,9 +573,9 @@ function setupCombo(iId,dId,cId,onSel){
 // ─── 대시보드 ───
 function renderDash(){
   const d=db();
-  const al=d.lots.filter(l=>l.rem>0);
-  const tc=Math.round(al.reduce((s,l)=>s+l.rem,0)*10)/10;
-  const tk=Math.round(tc*CW*100)/100;
+  const al=d.lots.filter(l=>l.remKg>0);
+  const tc=Math.round(al.reduce((s,l)=>s+l.rem,0)*100)/100;
+  const tk=Math.round(al.reduce((s,l)=>s+(l.remKg||0),0)*100)/100;
   const whC={};d.warehouses.forEach(w=>whC[w.id]=0);al.forEach(l=>{whC[l.wh]=(whC[l.wh]||0)+l.rem});
   $('dashCards').innerHTML=
     '<div class="dash-card"><div class="dash-num">'+new Set(al.map(l=>l.type)).size+'</div><div class="dash-label">원물 종류</div></div>'+
@@ -592,10 +592,11 @@ function renderDash(){
 
 // ─── 입고 ───
 function floorHalf(n){return Math.floor(n*2)/2}
+function toChai(kg){return Math.floor(kg/CW*2)/2}
 function calcIn(){
   const w=parseFloat($('inWeight').value)||0,boxes=parseFloat($('inBoxes').value)||0,ppu=parseFloat($('inPpu').value)||0;
   const net=Math.round(Math.max(0,w-boxes*BW)*100)/100;
-  const chai=net>0?floorHalf(net/CW):0;
+  const chai=net>0?toChai(net):0;
   $('pTotalWt').textContent=w>0?w.toFixed(2)+' kg':'-';
   $('pNet').textContent=w>0?net.toFixed(2)+' kg ('+w.toFixed(2)+' - '+(boxes*BW).toFixed(1)+')':'-';
   $('pChai').textContent=w>0?chai+' 채':'-';
@@ -611,11 +612,11 @@ async function doInbound(){
   if(!weight||weight<=0)return toast('총중량을 입력하세요');
   const net=Math.round(Math.max(0,weight-boxes*BW)*100)/100;
   if(net<=0)return toast('박스 차감 후 중량이 0입니다');
-  const chai=floorHalf(net/CW);
+  const chai=toChai(net);
   if(chai<=0)return toast('채 수가 0입니다');
   if(!d.types.includes(type)){d.types.push(type);d.types.sort();await svConfig()}
   const totalAmt=ppu>0?ppu*chai:null;
-  const lot={id:gid(),type,date,wh,totalWt:weight,netWt:net,chai,rem:chai,remKg:Math.round(chai*CW*100)/100,ppu:ppu||null,totalAmt,created:new Date().toISOString()};
+  const lot={id:gid(),type,date,wh,totalWt:weight,netWt:net,chai,rem:chai,remKg:net,ppu:ppu||null,totalAmt,created:new Date().toISOString()};
   await svLot(lot);
   await svHist({id:gid(),act:'in',type,date,wh,qty:chai,kg:net,totalWt:weight,ppu:ppu||null,totalAmt,lotId:lot.id,created:new Date().toISOString()});
   toast(type+' '+chai+'채 ('+net+'kg) '+whName(wh)+' 입고 완료');
@@ -666,9 +667,9 @@ async function doOutbound(){
     const kg=parseFloat(inp.value)||0;if(kg<=0)return;
     const lid=inp.dataset.lid,lot=d.lots.find(l=>l.id===lid);if(!lot)return;
     if(kg>lot.remKg+0.01){err=lot.date+' LOT: '+kg+'kg 초과 (잔여 '+lot.remKg+'kg)';return}
-    const chai=Math.round(kg/CW*10)/10;
-    lot.rem=Math.round(Math.max(0,lot.rem-chai)*10)/10;
     lot.remKg=Math.round(Math.max(0,lot.remKg-kg)*100)/100;
+    lot.rem=toChai(lot.remKg);
+    const chai=toChai(kg);
     changedLots.push(lot);details.push({lotId:lid,lotDate:lot.date,kg,chai});totalKg+=kg;
   });
   if(err)return toast(err);
@@ -684,18 +685,18 @@ async function doOutbound(){
 // ─── 창고 이동 ───
 function renderTrInfo(){
   const d=db(),type=$('trTypeI').value.trim(),from=$('trFrom').value;
-  const lots=d.lots.filter(l=>l.type===type&&l.wh===from&&l.rem>0);
-  const totalKg=Math.round(lots.reduce((s,l)=>s+l.rem,0)*CW*100)/100;
-  const totalChai=Math.round(lots.reduce((s,l)=>s+l.rem,0)*10)/10;
+  const lots=d.lots.filter(l=>l.type===type&&l.wh===from&&l.remKg>0);
+  const totalKg=Math.round(lots.reduce((s,l)=>s+(l.remKg||0),0)*100)/100;
+  const totalChai=Math.round(lots.reduce((s,l)=>s+l.rem,0)*100)/100;
   $('trStock').textContent=totalKg>0?totalKg+' kg ('+totalChai+' 채)':type?'재고 없음':'-';
   calcTr();
 }
 function calcTr(){
   const d=db(),type=$('trTypeI').value.trim(),from=$('trFrom').value;
-  const lots=d.lots.filter(l=>l.type===type&&l.wh===from&&l.rem>0);
-  const totalKg=Math.round(lots.reduce((s,l)=>s+l.rem,0)*CW*100)/100;
+  const lots=d.lots.filter(l=>l.type===type&&l.wh===from&&l.remKg>0);
+  const totalKg=Math.round(lots.reduce((s,l)=>s+(l.remKg||0),0)*100)/100;
   const kg=parseFloat($('trKg').value)||0;
-  $('trChai').textContent=kg>0?Math.round(kg/CW*10)/10+' 채':'-';
+  $('trChai').textContent=kg>0?toChai(kg)+' 채':'-';
   $('trRemain').textContent=kg>0?Math.round(Math.max(0,totalKg-kg)*100)/100+' kg':'-';
 }
 
@@ -706,20 +707,22 @@ async function doTransfer(){
   if(from===to)return toast('출발/도착 창고가 같습니다');
   if(!kg||kg<=0)return toast('이동할 kg을 입력하세요');
   if(!date)return toast('이동일을 입력하세요');
-  const chai=Math.round(kg/CW*10)/10;
-  const lots=d.lots.filter(l=>l.type===type&&l.wh===from&&l.rem>0).sort((a,b)=>a.date.localeCompare(b.date));
-  const totalChai=Math.round(lots.reduce((s,l)=>s+l.rem,0)*10)/10;
-  if(chai>totalChai)return toast('재고 부족! 현재 '+totalChai+'채 ('+Math.round(totalChai*CW*100)/100+'kg)');
-  let remain=chai;const details=[],changedLots=[],newLots=[];
+  const lots=d.lots.filter(l=>l.type===type&&l.wh===from&&l.remKg>0).sort((a,b)=>a.date.localeCompare(b.date));
+  const totalKg=Math.round(lots.reduce((s,l)=>s+(l.remKg||0),0)*100)/100;
+  if(kg>totalKg+0.01)return toast('재고 부족! 현재 '+totalKg+'kg ('+toChai(totalKg)+'채)');
+  let remainKg=kg;const details=[],changedLots=[],newLots=[];
   for(const lot of lots){
-    if(remain<=0)break;
-    const take=Math.min(lot.rem,remain),takeKg=Math.round(take*CW*100)/100;
+    if(remainKg<=0.001)break;
+    const takeKg=Math.round(Math.min(lot.remKg,remainKg)*100)/100;
     const dbLot=d.lots.find(l=>l.id===lot.id);
-    dbLot.rem=Math.round((dbLot.rem-take)*10)/10;dbLot.remKg=Math.round(dbLot.rem*CW*100)/100;
+    dbLot.remKg=Math.round(Math.max(0,dbLot.remKg-takeKg)*100)/100;
+    dbLot.rem=toChai(dbLot.remKg);
     changedLots.push(dbLot);
-    const nl={id:gid(),type,date:lot.date,wh:to,totalWt:null,netWt:null,chai:take,rem:take,remKg:takeKg,ppu:lot.ppu,totalAmt:lot.ppu?lot.ppu*take:null,fromTransfer:true,origLotId:lot.id,created:new Date().toISOString()};
-    newLots.push(nl);details.push({fromLotId:lot.id,lotDate:lot.date,qty:take,kg:takeKg,newLotId:nl.id});remain-=take;
+    const takeChai=toChai(takeKg);
+    const nl={id:gid(),type,date:lot.date,wh:to,totalWt:null,netWt:null,chai:takeChai,rem:takeChai,remKg:takeKg,ppu:lot.ppu,totalAmt:lot.ppu?lot.ppu*takeChai:null,fromTransfer:true,origLotId:lot.id,created:new Date().toISOString()};
+    newLots.push(nl);details.push({fromLotId:lot.id,lotDate:lot.date,qty:takeChai,kg:takeKg,newLotId:nl.id});remainKg=Math.round((remainKg-takeKg)*100)/100;
   }
+  const chai=toChai(kg);
   await svManyLots([...changedLots,...newLots]);
   await svHist({id:gid(),act:'transfer',type,date,fromWh:from,toWh:to,qty:chai,kg,details,created:new Date().toISOString()});
   toast(type+' '+kg+'kg '+whName(from)+'→'+whName(to)+' 이동 완료');
@@ -732,15 +735,16 @@ function renderInv(){
   fillWh('invWhFilter',true);$('invWhFilter').value=whF;
   const c=$('invList'),sc=$('invWhSummary'),warn=d.sets.warnDays||30;
   if(!whF){
-    const wt={};d.lots.filter(l=>l.rem>0).forEach(l=>{if(!wt[l.wh])wt[l.wh]=0;wt[l.wh]+=l.rem});
-    sc.innerHTML='<div class="wh-summary">'+d.warehouses.map(w=>{const ch=Math.round((wt[w.id]||0)*10)/10;return'<div class="wh-sum-card"><div class="wh-sum-name">'+esc(w.name)+'</div><div class="wh-sum-val">'+ch+' 채</div><div class="wh-sum-kg">'+Math.round(ch*CW*100)/100+' kg</div></div>'}).join('')+'</div>';
+    const wt={},wk={};d.lots.filter(l=>l.remKg>0).forEach(l=>{wt[l.wh]=(wt[l.wh]||0)+l.rem;wk[l.wh]=(wk[l.wh]||0)+(l.remKg||0)});
+    sc.innerHTML='<div class="wh-summary">'+d.warehouses.map(w=>{const ch=Math.round((wt[w.id]||0)*100)/100,kg=Math.round((wk[w.id]||0)*100)/100;return'<div class="wh-sum-card"><div class="wh-sum-name">'+esc(w.name)+'</div><div class="wh-sum-val">'+ch+' 채</div><div class="wh-sum-kg">'+kg+' kg</div></div>'}).join('')+'</div>';
     let html='';
     for(const w of d.warehouses){
       const wl=d.lots.filter(l=>l.rem>0&&l.wh===w.id&&(!search||l.type.toLowerCase().includes(search)));
       if(!wl.length)continue;
       const tm={};wl.forEach(l=>{if(!tm[l.type])tm[l.type]=[];tm[l.type].push(l)});
-      const wTotal=Math.round(wl.reduce((s,l)=>s+l.rem,0)*10)/10;
-      html+='<div class="wh-group-hd">'+esc(w.name)+' (총 '+wTotal+'채 / '+Math.round(wTotal*CW*100)/100+'kg)</div>';
+      const wTotal=Math.round(wl.reduce((s,l)=>s+l.rem,0)*100)/100;
+      const wTotalKg=Math.round(wl.reduce((s,l)=>s+(l.remKg||0),0)*100)/100;
+      html+='<div class="wh-group-hd">'+esc(w.name)+' (총 '+wTotal+'채 / '+wTotalKg+'kg)</div>';
       html+=Object.keys(tm).sort().map(t=>renderInvItem(d,t,tm[t],warn)).join('');
     }
     c.innerHTML=html||'<div style="text-align:center;padding:2rem;color:var(--tl)">재고 없음</div>';
@@ -754,7 +758,7 @@ function renderInv(){
 }
 function renderInvItem(d,type,lots,warn){
   lots.sort((a,b)=>a.date.localeCompare(b.date));
-  const tc=Math.round(lots.reduce((s,l)=>s+l.rem,0)*10)/10,tk=Math.round(tc*CW*100)/100;
+  const tc=Math.round(lots.reduce((s,l)=>s+l.rem,0)*100)/100,tk=Math.round(lots.reduce((s,l)=>s+(l.remKg||0),0)*100)/100;
   return'<div class="inv-item"><div class="inv-hd" onclick="this.nextElementSibling.classList.toggle(\'open\')"><span class="inv-name">'+esc(type)+'</span><div class="inv-rt"><div class="inv-total">'+tc+' 채</div><div class="inv-sub">'+tk+' kg</div></div></div><div class="inv-lots">'+lots.map(l=>{const pct=l.chai>0?(l.rem/l.chai*100):100,days=daysSince(l.date),ac=days>60?'age-old':days>warn?'age-mid':'age-ok';return'<div class="lot-r"><span class="lot-date">'+esc(l.date)+'</span><span class="lot-wh">'+esc(whName(l.wh))+'</span><div class="lot-bar"><div class="lot-fill" style="width:'+pct+'%"></div></div><span class="lot-info">'+l.rem+'/'+l.chai+' 채<br><span class="lot-info-s">'+l.remKg+'/'+Math.round(l.chai*CW*100)/100+' kg</span></span><span class="lot-age '+ac+'">'+days+'일</span><button class="btn btn-o btn-sm" style="font-size:.68rem;padding:.15rem .4rem" onclick="event.stopPropagation();openAdj(\''+l.id+'\')">재고조정</button></div>'}).join('')+'</div></div>';
 }
 
@@ -818,7 +822,7 @@ function openAdj(lotId){
 }
 function calcAdj(){
   const kg=parseFloat($('adjKg').value)||0;
-  $('adjChai').textContent=floorHalf(kg/CW)+' 채';
+  $('adjChai').textContent=toChai(kg)+' 채';
 }
 function closeAdj(){$('adjModal').classList.remove('open')}
 async function doAdj(){
@@ -828,7 +832,7 @@ async function doAdj(){
   if(isNaN(newKg)||newKg<0)return toast('중량을 입력하세요');
   const memo=$('adjMemo').value.trim()||'재고 조정';
   const oldKg=lot.remKg,oldChai=lot.rem;
-  const newChai=floorHalf(newKg/CW);
+  const newChai=toChai(newKg);
   lot.remKg=Math.round(newKg*100)/100;
   lot.rem=newChai;
   await svLot(lot);
@@ -875,7 +879,7 @@ function openEditHist(histId){
 function calcEhIn(){
   const w=parseFloat($('ehTotalWt').value)||0,boxes=parseFloat($('ehBoxes').value)||0;
   const net=Math.round(Math.max(0,w-boxes*BW)*100)/100;
-  const chai=net>0?floorHalf(net/CW):0;
+  const chai=net>0?toChai(net):0;
   $('ehNet').textContent=net>0?net.toFixed(2)+' kg':'-';
   $('ehChai').textContent=chai>0?chai+' 채':'-';
 }
@@ -893,15 +897,16 @@ async function doEditHist(){
     if(!type)return toast('원물 종류를 입력하세요');
     if(!date)return toast('날짜를 입력하세요');
     const net=Math.round(Math.max(0,totalWt-boxes*BW)*100)/100;
-    const chai=net>0?floorHalf(net/CW):0;
+    const chai=net>0?toChai(net):0;
     h.type=type;h.date=date;h.wh=wh;h.totalWt=totalWt;h.kg=net;h.qty=chai;
     h.ppu=ppu||null;h.totalAmt=ppu&&chai?ppu*chai:null;
     await svUpdateHist(h);
     const lot=d.lots.find(l=>l.id===h.lotId);
     if(lot){
       lot.type=type;lot.date=date;lot.wh=wh;lot.totalWt=totalWt;lot.netWt=net;
-      lot.chai=chai;lot.rem=Math.min(lot.rem,chai);
-      lot.remKg=Math.round(lot.rem*CW*100)/100;
+      lot.chai=chai;
+      lot.remKg=Math.min(lot.remKg,net);
+      lot.rem=toChai(lot.remKg);
       lot.ppu=ppu||null;lot.totalAmt=ppu&&chai?ppu*chai:null;
       await svLot(lot);
     }
