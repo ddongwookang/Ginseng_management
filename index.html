@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>청정인삼 원료 입출고 관리</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{--primary:#2d6a4f;--pl:#40916c;--pd:#1b4332;--bg:#f8f9fa;--card:#fff;--text:#212529;--tl:#6c757d;--bdr:#dee2e6;--danger:#dc3545;--success:#198754;--warning:#e67e22}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.5;font-size:14px}
+header{background:linear-gradient(135deg,var(--pd),var(--primary));color:#fff;padding:.7rem 1.2rem;display:flex;align-items:center;justify-content:space-between}
+header h1{font-size:1.1rem;font-weight:600}
+.conn-badge{font-size:.7rem;padding:.2rem .5rem;border-radius:10px;font-weight:600;cursor:default}
+.conn-ok{background:rgba(255,255,255,.2);color:#fff}
+.conn-no{background:rgba(255,100,100,.3);color:#ffd;cursor:pointer}
+.conn-loading{background:rgba(255,255,255,.15);color:#fff;animation:pulse 1.2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+nav{display:flex;background:var(--card);border-bottom:1px solid var(--bdr);overflow-x:auto}
+nav button{flex:1;padding:.6rem .4rem;border:none;background:none;font-size:.8rem;font-weight:500;color:var(--tl);cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
+nav button.active{color:var(--primary);border-bottom-color:var(--primary);background:rgba(45,106,79,.05)}
+.tab{display:none;padding:.8rem;max-width:840px;margin:0 auto}
+.tab.active{display:block}
+.card{background:var(--card);border-radius:10px;padding:1rem;margin-bottom:.8rem;box-shadow:0 1px 3px rgba(0,0,0,.06);border:1px solid var(--bdr)}
+.card h3{font-size:.9rem;margin-bottom:.8rem;color:var(--pd);padding-bottom:.4rem;border-bottom:1px solid var(--bdr)}
+.fg{margin-bottom:.8rem}
+.fg label{display:block;font-size:.78rem;font-weight:600;color:var(--tl);margin-bottom:.2rem}
+.fg input,.fg select{width:100%;padding:.5rem .6rem;border:1px solid var(--bdr);border-radius:6px;font-size:.9rem}
+.fg input:focus,.fg select:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 2px rgba(45,106,79,.15)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:.6rem}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.6rem}
+/* combo */
+.combo{position:relative}
+.combo input{padding-right:2rem}
+.combo-arrow{position:absolute;right:8px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--tl);font-size:.6rem}
+.combo-dd{display:none;position:absolute;top:100%;left:0;right:0;background:var(--card);border:1px solid var(--bdr);border-radius:6px;max-height:180px;overflow-y:auto;z-index:50;box-shadow:0 4px 12px rgba(0,0,0,.12);margin-top:2px}
+.combo-dd.open{display:block}
+.combo-opt{padding:.4rem .6rem;cursor:pointer;font-size:.88rem;border-bottom:1px solid #f5f5f5;display:flex;justify-content:space-between;align-items:center}
+.combo-opt:hover,.combo-opt.hl{background:rgba(45,106,79,.08)}
+.combo-opt.new{color:var(--primary);font-style:italic}
+.combo-opt-name{flex:1}
+.combo-opt-del{color:var(--danger);font-weight:700;font-size:.85rem;cursor:pointer;padding:0 .3rem;opacity:.5}
+.combo-opt-del:hover{opacity:1}
+/* preview */
+.prev{background:rgba(45,106,79,.05);border:1px solid rgba(45,106,79,.12);border-radius:6px;padding:.6rem;margin-top:.4rem;font-size:.82rem}
+.prev .r{display:flex;justify-content:space-between;padding:.15rem 0}
+.prev .r .v{font-weight:600;color:var(--pd)}
+.btn{display:inline-flex;align-items:center;justify-content:center;padding:.55rem 1.2rem;border:none;border-radius:6px;font-size:.88rem;font-weight:600;cursor:pointer;width:100%}
+.btn-p{background:var(--primary);color:#fff}.btn-p:hover{background:var(--pl)}
+.btn-d{background:var(--danger);color:#fff}.btn-d:hover{opacity:.9}
+.btn-o{background:none;border:1px solid var(--bdr);color:var(--text)}.btn-o:hover{background:var(--bg)}
+.btn-sm{padding:.25rem .6rem;font-size:.75rem;width:auto}
+/* dashboard */
+.dash-grid{display:grid;grid-template-columns:1fr 1fr;gap:.6rem;margin-bottom:.8rem}
+.dash-card{background:var(--card);border:1px solid var(--bdr);border-radius:8px;padding:.8rem;text-align:center}
+.dash-num{font-size:1.6rem;font-weight:700;color:var(--primary)}
+.dash-label{font-size:.75rem;color:var(--tl)}
+.old-warn{background:#fff3cd;border:1px solid #ffc107;border-radius:6px;padding:.5rem .7rem;font-size:.8rem;margin-bottom:.4rem;display:flex;justify-content:space-between;align-items:center}
+.old-badge{background:var(--warning);color:#fff;border-radius:10px;padding:.1rem .5rem;font-size:.72rem;font-weight:600}
+/* inventory */
+.inv-item{background:var(--card);border:1px solid var(--bdr);border-radius:8px;overflow:hidden;margin-bottom:.5rem}
+.inv-hd{display:flex;justify-content:space-between;align-items:center;padding:.6rem .8rem;cursor:pointer}
+.inv-hd:hover{background:rgba(0,0,0,.015)}
+.inv-name{font-weight:600;font-size:.9rem}
+.inv-rt{text-align:right}
+.inv-total{font-weight:700;font-size:.95rem;color:var(--primary)}
+.inv-sub{font-size:.7rem;color:var(--tl)}
+.inv-lots{display:none;border-top:1px solid var(--bdr);padding:.3rem .5rem}
+.inv-lots.open{display:block}
+.lot-r{display:grid;grid-template-columns:75px auto 1fr auto auto;align-items:center;padding:.35rem .3rem;font-size:.78rem;border-bottom:1px solid #f8f8f8;gap:.4rem}
+.lot-r:last-child{border-bottom:none}
+.lot-date{color:var(--tl)}
+.lot-wh{font-size:.7rem;background:rgba(45,106,79,.08);border-radius:3px;padding:.1rem .3rem;color:var(--pd)}
+.lot-bar{height:4px;background:#e9ecef;border-radius:2px;overflow:hidden}
+.lot-fill{height:100%;background:var(--pl);border-radius:2px}
+.lot-info{text-align:right;font-weight:600;font-size:.78rem;white-space:nowrap}
+.lot-info-s{font-size:.68rem;color:var(--tl);font-weight:400}
+.lot-age{font-size:.65rem;border-radius:3px;padding:.1rem .3rem;font-weight:500}
+.age-ok{background:#d4edda;color:#155724}.age-mid{background:#fff3cd;color:#856404}.age-old{background:#f8d7da;color:#721c24}
+/* warehouse summary */
+.wh-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:.5rem;margin-bottom:.8rem}
+.wh-sum-card{background:var(--card);border:1px solid var(--bdr);border-radius:8px;padding:.5rem .7rem;text-align:center}
+.wh-sum-name{font-size:.75rem;color:var(--tl);font-weight:500}
+.wh-sum-val{font-size:1.1rem;font-weight:700;color:var(--primary)}
+.wh-sum-kg{font-size:.68rem;color:var(--tl)}
+.wh-group-hd{font-size:.82rem;font-weight:600;color:var(--pd);padding:.5rem .3rem .3rem;border-bottom:2px solid var(--primary);margin-top:.5rem;margin-bottom:.3rem}
+/* history */
+.hist-item{display:flex;justify-content:space-between;align-items:flex-start;padding:.55rem 0;border-bottom:1px solid #f0f0f0;font-size:.82rem}
+.hist-item:last-child{border-bottom:none}
+.hist-type{font-weight:600}
+.hist-date{color:var(--tl);font-size:.72rem}
+.hist-det{font-size:.7rem;color:var(--tl);margin-top:1px}
+.hist-rt{text-align:right;flex-shrink:0;margin-left:.8rem}
+.hist-qty{font-weight:700}
+.hist-qty.in{color:var(--success)}.hist-qty.out{color:var(--danger)}.hist-qty.tr{color:var(--warning)}
+.hist-kg{font-size:.7rem;color:var(--tl)}
+/* tags */
+.tag{display:inline-block;font-size:.7rem;border-radius:10px;padding:.1rem .45rem;margin-right:.2rem;font-weight:500}
+.tag-use{background:#e8f5e9;color:#2e7d32}
+.tag-list{display:flex;flex-wrap:wrap;gap:.3rem;margin-top:.4rem}
+.tag-item{display:inline-flex;align-items:center;gap:.2rem;background:rgba(45,106,79,.08);border:1px solid rgba(45,106,79,.2);border-radius:14px;padding:.2rem .5rem;font-size:.75rem}
+.tag-rm{cursor:pointer;color:var(--danger);font-weight:700;font-size:.8rem}
+.add-row{display:flex;gap:.4rem;margin-top:.5rem}
+.add-row input{flex:1}
+/* outbound tag picker */
+.tag-inline{display:flex;align-items:center;gap:.3rem;flex-wrap:wrap;margin-top:.3rem}
+.tag-pick{cursor:pointer;border:1px solid var(--bdr);border-radius:14px;padding:.2rem .5rem;font-size:.75rem;background:#fafafa;transition:all .15s;user-select:none}
+.tag-pick:hover{border-color:var(--primary)}
+.tag-pick.sel{background:var(--primary);color:#fff;border-color:var(--primary)}
+.tag-x{margin-left:.2rem;font-size:.7rem;opacity:.6}
+.tag-x:hover{opacity:1;color:var(--danger)}
+.tag-pick.sel .tag-x:hover{color:#fcc}
+.tag-add-inline{display:flex;gap:.3rem;margin-top:.3rem}
+.tag-add-inline input{flex:1;padding:.2rem .4rem;font-size:.8rem;border:1px solid var(--bdr);border-radius:4px}
+/* settings */
+.set-row{display:flex;justify-content:space-between;align-items:center;padding:.5rem 0;border-bottom:1px solid #f0f0f0}
+.toggle{position:relative;width:44px;height:24px}
+.toggle input{opacity:0;width:0;height:0}
+.toggle .sl{position:absolute;top:0;left:0;right:0;bottom:0;background:#ccc;border-radius:12px;cursor:pointer;transition:.3s}
+.toggle .sl::before{content:'';position:absolute;width:18px;height:18px;left:3px;bottom:3px;background:#fff;border-radius:50%;transition:.3s}
+.toggle input:checked+.sl{background:var(--primary)}
+.toggle input:checked+.sl::before{transform:translateX(20px)}
+.wh-edit-row{display:flex;align-items:center;gap:.4rem;padding:.3rem 0;border-bottom:1px solid #f0f0f0}
+.wh-edit-row input{flex:1;padding:.3rem .5rem;font-size:.85rem;border:1px solid var(--bdr);border-radius:4px}
+.wh-edit-row span{font-size:.78rem;color:var(--tl);min-width:40px}
+/* supabase setup */
+.sb-setup-info{font-size:.82rem;color:var(--tl);margin-bottom:.8rem;line-height:1.6}
+.sb-step{display:flex;gap:.5rem;margin-bottom:.4rem}
+.sb-step-n{background:var(--primary);color:#fff;border-radius:50%;width:18px;height:18px;display:inline-flex;align-items:center;justify-content:center;font-size:.7rem;font-weight:700;flex-shrink:0;margin-top:.1rem}
+.sb-status{display:flex;align-items:center;gap:.5rem;padding:.4rem .6rem;border-radius:6px;font-size:.82rem;margin-bottom:.6rem}
+.sb-status.ok{background:#d4edda;color:#155724}
+.sb-status.err{background:#f8d7da;color:#721c24}
+.sb-status.local{background:#fff3cd;color:#856404}
+/* modal */
+.modal-ov{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,.5);z-index:100;align-items:center;justify-content:center;padding:.8rem}
+.modal-ov.open{display:flex}
+.modal{background:var(--card);border-radius:12px;padding:1.2rem;width:100%;max-width:400px;max-height:85vh;overflow-y:auto}
+.modal h3{margin-bottom:.8rem;font-size:1rem}
+.modal-act{display:flex;gap:.4rem;margin-top:1rem}
+.modal-act .btn{flex:1}
+.toast{position:fixed;bottom:1.2rem;left:50%;transform:translateX(-50%) translateY(80px);background:var(--pd);color:#fff;padding:.6rem 1.2rem;border-radius:8px;font-size:.82rem;font-weight:500;z-index:200;transition:transform .3s;box-shadow:0 3px 10px rgba(0,0,0,.2)}
+.toast.show{transform:translateX(-50%) translateY(0)}
+.search-bar{margin-bottom:.6rem}
+.search-bar input{width:100%;padding:.45rem .6rem;border:1px solid var(--bdr);border-radius:6px;font-size:.82rem}
+.lot-select{margin:.5rem 0}
+.lot-sel-item{display:flex;align-items:center;gap:.5rem;padding:.4rem .5rem;border:1px solid var(--bdr);border-radius:6px;margin-bottom:.3rem;font-size:.8rem;background:#fafafa}
+.lot-sel-item input[type=number]{width:70px;padding:.25rem .4rem;font-size:.82rem;border:1px solid var(--bdr);border-radius:4px}
+.lot-sel-info{flex:1}
+.lot-sel-remain{font-weight:600;color:var(--primary)}
+/* loading overlay */
+.loading-ov{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(255,255,255,.7);z-index:300;align-items:center;justify-content:center;font-size:.9rem;color:var(--primary);font-weight:600}
+.loading-ov.on{display:flex}
+@media(max-width:480px){.row2,.row3{grid-template-columns:1fr}.dash-grid{grid-template-columns:1fr 1fr}nav button{font-size:.72rem;padding:.55rem .3rem}.lot-r{grid-template-columns:65px auto 1fr auto}}
+</style>
+</head>
+<body>
+
+<header>
+  <h1>청정인삼 원료 입출고 관리</h1>
+  <span class="conn-badge conn-loading" id="connBadge" onclick="goToSbSettings()">연결 중...</span>
+</header>
+
+<nav id="mainNav">
+  <button class="active" data-tab="dashboard">대시보드</button>
+  <button data-tab="inventory">재고</button>
+  <button data-tab="inbound">입고</button>
+  <button data-tab="outbound">출고</button>
+  <button data-tab="transfer">이동</button>
+  <button data-tab="history">이력</button>
+  <button data-tab="settings">설정</button>
+</nav>
+
+<!-- 대시보드 -->
+<div id="tab-dashboard" class="tab active">
+  <div class="dash-grid" id="dashCards"></div>
+  <div class="card"><h3>오래된 재고 현황</h3><div id="dashOld"></div></div>
+  <div class="card"><h3>최근 활동</h3><div id="dashRecent"></div></div>
+</div>
+
+<!-- 재고 -->
+<div id="tab-inventory" class="tab">
+  <div class="row2" style="margin-bottom:.6rem">
+    <div class="search-bar" style="margin:0"><input type="text" id="invSearch" placeholder="원물 검색..." oninput="renderInv()"></div>
+    <div class="fg" style="margin:0"><select id="invWhFilter" onchange="renderInv()"></select></div>
+  </div>
+  <div id="invWhSummary"></div>
+  <div id="invList"></div>
+</div>
+
+<!-- 입고 -->
+<div id="tab-inbound" class="tab">
+  <div class="card">
+    <h3>입고 등록</h3>
+    <div class="fg"><label>원물 종류</label><div class="combo" id="inTypeC"><input type="text" id="inTypeI" placeholder="종류명 입력..." autocomplete="off"><span class="combo-arrow">&#9660;</span><div class="combo-dd" id="inTypeD"></div></div></div>
+    <div class="row2">
+      <div class="fg"><label>입고일</label><input type="date" id="inDate"></div>
+      <div class="fg"><label>창고</label><select id="inWh"></select></div>
+    </div>
+    <div class="row2">
+      <div class="fg"><label>총중량 (kg)</label><input type="number" id="inWeight" step="0.1" min="0" placeholder="30" oninput="calcIn()"></div>
+      <div class="fg"><label>1채당 금액 (원)</label><input type="number" id="inPpu" step="100" min="0" placeholder="15000" oninput="calcIn()"></div>
+    </div>
+    <div class="prev">
+      <div class="r"><span>박스무게(고정)</span><span class="v">3.0 kg</span></div>
+      <div class="r"><span>실중량</span><span class="v" id="pNet">-</span></div>
+      <div class="r"><span>채 수</span><span class="v" id="pChai">-</span></div>
+      <div class="r"><span>채당 단가</span><span class="v" id="pPpu">-</span></div>
+      <div class="r"><span>총 금액 (채 수 × 채당 단가)</span><span class="v" id="pTotal">-</span></div>
+    </div>
+    <br>
+    <button class="btn btn-p" onclick="doInbound()">입고 등록</button>
+  </div>
+</div>
+
+<!-- 출고 -->
+<div id="tab-outbound" class="tab">
+  <div class="card">
+    <h3>출고 (사용)</h3>
+    <div class="fg"><label>원물 종류</label><div class="combo" id="outTypeC"><input type="text" id="outTypeI" placeholder="종류명 입력..." autocomplete="off"><span class="combo-arrow">&#9660;</span><div class="combo-dd" id="outTypeD"></div></div></div>
+    <div class="fg"><label>창고</label><select id="outWh" onchange="renderOutLots()"></select></div>
+    <div class="fg"><label>출고 LOT 선택 (사용할 kg 입력)</label><div id="outLotList" class="lot-select"></div></div>
+    <div class="prev">
+      <div class="r"><span>총 출고 kg</span><span class="v" id="oKg">-</span></div>
+      <div class="r"><span>총 출고 채 수</span><span class="v" id="oChai">-</span></div>
+    </div>
+    <div class="row2" style="margin-top:.6rem">
+      <div class="fg"><label>출고일</label><input type="date" id="outDate"></div>
+      <div class="fg" style="margin:0"><label>용도 태그</label></div>
+    </div>
+    <div id="outTagArea"></div>
+    <div class="fg" style="margin-top:.6rem"><label>메모 (선택)</label><input type="text" id="outMemo" placeholder="메모 입력..."></div>
+    <button class="btn btn-d" onclick="doOutbound()">출고 처리</button>
+  </div>
+</div>
+
+<!-- 창고 이동 -->
+<div id="tab-transfer" class="tab">
+  <div class="card">
+    <h3>창고 간 이동</h3>
+    <div class="fg"><label>원물 종류</label><div class="combo" id="trTypeC"><input type="text" id="trTypeI" placeholder="종류명 입력..." autocomplete="off"><span class="combo-arrow">&#9660;</span><div class="combo-dd" id="trTypeD"></div></div></div>
+    <div class="row2">
+      <div class="fg"><label>출발 창고</label><select id="trFrom" onchange="renderTrInfo()"></select></div>
+      <div class="fg"><label>도착 창고</label><select id="trTo"></select></div>
+    </div>
+    <div class="fg"><label>이동할 중량 (kg)</label><input type="number" id="trKg" step="0.1" min="0" placeholder="7.5" oninput="calcTr()"></div>
+    <div class="prev">
+      <div class="r"><span>출발 창고 재고</span><span class="v" id="trStock">-</span></div>
+      <div class="r"><span>이동 채 수</span><span class="v" id="trChai">-</span></div>
+      <div class="r"><span>이동 후 잔량</span><span class="v" id="trRemain">-</span></div>
+    </div>
+    <div class="fg" style="margin-top:.6rem"><label>이동일</label><input type="date" id="trDate"></div>
+    <button class="btn btn-p" onclick="doTransfer()">이동 처리</button>
+  </div>
+</div>
+
+<!-- 이력 -->
+<div id="tab-history" class="tab">
+  <div class="row3" style="margin-bottom:.6rem">
+    <div class="fg" style="margin:0"><select id="hFilt" onchange="renderHist()"><option value="">전체 종류</option></select></div>
+    <div class="fg" style="margin:0"><select id="hAct" onchange="renderHist()"><option value="">전체 유형</option><option value="in">입고</option><option value="out">출고</option><option value="transfer">이동</option></select></div>
+    <div><button class="btn btn-o btn-sm" onclick="exportExcel()" style="height:100%">엑셀 내보내기</button></div>
+  </div>
+  <div class="card" id="histList"></div>
+</div>
+
+<!-- 설정 -->
+<div id="tab-settings" class="tab">
+  <!-- Supabase 연결 설정 -->
+  <div class="card">
+    <h3>☁️ 공유 연결 설정 (Supabase)</h3>
+    <div id="sbStatusBanner"></div>
+    <div class="sb-setup-info">
+      여러 직원이 함께 사용하려면 Supabase 연결이 필요합니다.<br>
+      아래 순서대로 설정하세요:
+      <div style="margin-top:.5rem">
+        <div class="sb-step"><span class="sb-step-n">1</span><span><b>supabase.com</b> 접속 → 무료 계정 생성 → 새 프로젝트 생성</span></div>
+        <div class="sb-step"><span class="sb-step-n">2</span><span>SQL Editor → <code>supabase-setup.sql</code> 파일 내용 전체 붙여넣고 실행</span></div>
+        <div class="sb-step"><span class="sb-step-n">3</span><span>Settings → API → Project URL 과 anon public key 복사</span></div>
+        <div class="sb-step"><span class="sb-step-n">4</span><span>아래에 붙여넣고 연결 버튼 클릭</span></div>
+      </div>
+    </div>
+    <div class="fg"><label>Project URL</label><input type="text" id="sbUrl" placeholder="https://xxxxxxxx.supabase.co"></div>
+    <div class="fg"><label>Anon Public Key</label><input type="text" id="sbKey" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."></div>
+    <div style="display:flex;gap:.4rem">
+      <button class="btn btn-p" style="flex:1" onclick="connectSb()">연결하기</button>
+      <button class="btn btn-o btn-sm" onclick="disconnectSb()">연결 해제</button>
+    </div>
+  </div>
+  <div class="card">
+    <h3>계산 설정</h3>
+    <div class="set-row"><div><b>소수점 채 수 허용</b><div style="font-size:.72rem;color:var(--tl)">OFF: 버림 / ON: 소수점 1자리</div></div>
+      <label class="toggle"><input type="checkbox" id="sDec" onchange="saveSets()"><span class="sl"></span></label>
+    </div>
+    <div class="set-row"><div><b>오래된 재고 경고 (일)</b><div style="font-size:.72rem;color:var(--tl)">이 일수 초과 시 경고 표시</div></div>
+      <input type="number" id="sWarnDays" value="30" min="1" style="width:60px;padding:.3rem;font-size:.85rem;border:1px solid var(--bdr);border-radius:4px" onchange="saveSets()">
+    </div>
+  </div>
+  <div class="card">
+    <h3>창고 이름 관리</h3>
+    <div id="whEditList"></div>
+    <button class="btn btn-p btn-sm" style="margin-top:.5rem" onclick="saveWhNames()">창고 이름 저장</button>
+  </div>
+  <div class="card">
+    <h3>원물 종류 관리</h3>
+    <div class="tag-list" id="typeList"></div>
+    <div class="add-row"><input type="text" id="newType" placeholder="새 종류"><button class="btn btn-p btn-sm" onclick="addType()">추가</button></div>
+  </div>
+  <div class="card">
+    <h3>출고 용도 태그 관리</h3>
+    <div class="tag-list" id="tagList"></div>
+    <div class="add-row"><input type="text" id="newTag" placeholder="새 태그"><button class="btn btn-p btn-sm" onclick="addTag()">추가</button></div>
+  </div>
+  <div class="card">
+    <h3>데이터 관리</h3>
+    <div style="display:flex;gap:.4rem;flex-wrap:wrap">
+      <button class="btn btn-o btn-sm" onclick="expData()">JSON 내보내기</button>
+      <button class="btn btn-o btn-sm" onclick="document.getElementById('impF').click()">JSON 가져오기</button>
+      <input type="file" id="impF" accept=".json" style="display:none" onchange="impData(event)">
+      <button class="btn btn-d btn-sm" onclick="confirmReset()">전체 초기화</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-ov" id="cModal"><div class="modal"><h3 id="cTitle"></h3><p id="cMsg" style="font-size:.9rem;color:var(--tl)"></p><div class="modal-act"><button class="btn btn-o" onclick="closeM()">취소</button><button class="btn btn-d" id="cBtn">확인</button></div></div></div>
+<div class="loading-ov" id="loadingOv">데이터 로딩 중...</div>
+<div class="toast" id="toast"></div>
+
+<script>
+// ─── 상수 ───
+const BW=3, CW=0.75;
+const SK_DATA='ginseng_inv_v2';
+const SK_CREDS='ginseng_sb_creds';
+const esc=s=>{const d=document.createElement('div');d.textContent=s;return d.innerHTML};
+const $=id=>document.getElementById(id);
+
+// ─── 전역 상태 ───
+let _sb=null, _data=null, _currentTab='dashboard';
+let _sbConnected=false, _selectedTag='', _realtimeCh=null;
+
+// ─── 기본 데이터 ───
+function defData(){return{sets:{dec:false,warnDays:30},types:['직삼','곡삼','미삼','세삼','피삼'],tags:['제조용','판매'],warehouses:[{id:'1',name:'1창고'},{id:'2',name:'2창고'},{id:'3',name:'3창고'}],lots:[],hist:[]}}
+function today(){return new Date().toISOString().slice(0,10)}
+function gid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function daysSince(d){return Math.floor((new Date()-new Date(d))/(1000*60*60*24))}
+function calcChai(w){const d=_data||defData(),n=w-BW;if(n<=0)return{net:0,chai:0};const r=n/CW;return{net:Math.round(n*100)/100,chai:d.sets.dec?Math.floor(r*10)/10:Math.floor(r)}}
+function fmtN(n){return Number(n).toLocaleString()}
+function db(){return _data||defData()}
+function whName(id){const d=db(),w=d.warehouses.find(x=>x.id===id);return w?w.name:id+'창고'}
+
+// ─── 매핑 ───
+function lotToRow(l){return{id:l.id,type:l.type,date:l.date,wh:l.wh,total_wt:l.totalWt||null,net_wt:l.netWt||null,chai:l.chai,rem:l.rem,rem_kg:l.remKg,ppu:l.ppu||null,total_amt:l.totalAmt||null,from_transfer:l.fromTransfer||false,orig_lot_id:l.origLotId||null}}
+function rowToLot(r){return{id:r.id,type:r.type,date:r.date,wh:r.wh,totalWt:r.total_wt,netWt:r.net_wt,chai:r.chai,rem:r.rem,remKg:r.rem_kg,ppu:r.ppu,totalAmt:r.total_amt,fromTransfer:r.from_transfer,origLotId:r.orig_lot_id,created:r.created_at}}
+function histToRow(h){return{id:h.id,act:h.act,type:h.type,date:h.date,wh:h.wh||null,from_wh:h.fromWh||null,to_wh:h.toWh||null,qty:h.qty||null,kg:h.kg||null,chai:h.chai||null,total_wt:h.totalWt||null,ppu:h.ppu||null,total_amt:h.totalAmt||null,tag:h.tag||null,memo:h.memo||null,lot_id:h.lotId||null,details:h.details||null}}
+function rowToHist(r){return{id:r.id,act:r.act,type:r.type,date:r.date,wh:r.wh,fromWh:r.from_wh,toWh:r.to_wh,qty:r.qty,kg:r.kg,chai:r.chai,totalWt:r.total_wt,ppu:r.ppu,totalAmt:r.total_amt,tag:r.tag,memo:r.memo,lotId:r.lot_id,details:r.details,created:r.created_at}}
+
+// ─── Supabase 연결 ───
+async function connectSb(){
+  const url=($('sbUrl').value||'').trim(), key=($('sbKey').value||'').trim();
+  if(!url||!key)return toast('URL과 Key를 입력하세요');
+  setConnBadge('loading');
+  try{
+    const{createClient}=window.supabase;
+    _sb=createClient(url,key);
+    const{error}=await _sb.from('ginseng_config').select('id').single();
+    if(error&&error.code!=='PGRST116')throw error;
+    localStorage.setItem(SK_CREDS,JSON.stringify({url,key}));
+    _sbConnected=true;
+    await loadData();
+    setupRealtime();
+    setConnBadge('ok');
+    renderSets();
+    renderCurrent();
+    toast('Supabase 연결 완료! 모든 직원이 공유합니다.');
+  }catch(e){
+    _sb=null;_sbConnected=false;
+    setConnBadge('no');
+    toast('연결 실패: '+e.message);
+    renderSets();
+  }
+}
+
+function disconnectSb(){
+  localStorage.removeItem(SK_CREDS);
+  if(_realtimeCh&&_sb){_sb.removeChannel(_realtimeCh);_realtimeCh=null}
+  _sb=null;_sbConnected=false;
+  setConnBadge('no');
+  toast('연결 해제됨. 로컬 저장 모드로 전환');
+  renderSets();
+}
+
+function setConnBadge(state){
+  const b=$('connBadge');
+  b.className='conn-badge';
+  if(state==='ok'){b.classList.add('conn-ok');b.textContent='☁ 공유 연결됨';b.title='클릭하면 설정으로 이동'}
+  else if(state==='no'){b.classList.add('conn-no');b.textContent='⚠ 로컬 저장';b.title='클릭하면 연결 설정'}
+  else{b.classList.add('conn-loading');b.textContent='연결 중...'}
+}
+function goToSbSettings(){switchTab('settings');setTimeout(()=>$('sbUrl').focus(),300)}
+
+// ─── 데이터 로드 ───
+async function loadData(){
+  if(!_sb){
+    const raw=localStorage.getItem(SK_DATA);
+    if(raw){try{_data=JSON.parse(raw)}catch{_data=defData()}}else{_data=defData()}
+    migrateLocal();
+    return;
+  }
+  setLoading(true);
+  try{
+    const[cfgR,lotsR,histR]=await Promise.all([
+      _sb.from('ginseng_config').select('*').eq('id',1).maybeSingle(),
+      _sb.from('ginseng_lots').select('*'),
+      _sb.from('ginseng_history').select('*').order('created_at')
+    ]);
+    const cfg=cfgR.data;
+    _data={
+      sets:cfg?.sets||{dec:false,warnDays:30},
+      types:cfg?.types||['직삼','곡삼','미삼','세삼','피삼'],
+      tags:cfg?.tags||['제조용','판매'],
+      warehouses:cfg?.warehouses||[{id:'1',name:'1창고'},{id:'2',name:'2창고'},{id:'3',name:'3창고'}],
+      lots:(lotsR.data||[]).map(rowToLot),
+      hist:(histR.data||[]).map(rowToHist)
+    };
+  }finally{setLoading(false)}
+}
+
+function migrateLocal(){
+  // 구버전 데이터 호환
+  const old=localStorage.getItem('ginseng_inv');
+  if(old&&!localStorage.getItem(SK_DATA)){
+    try{
+      const d=JSON.parse(old);
+      if(!d.warehouses||typeof d.warehouses[0]==='string')d.warehouses=d.warehouses?d.warehouses.map(w=>({id:w,name:w+'창고'})):[{id:'1',name:'1창고'},{id:'2',name:'2창고'},{id:'3',name:'3창고'}];
+      d.lots.forEach(l=>{if(!l.wh)l.wh='1';if(l.remaining!==undefined){l.rem=l.remaining;delete l.remaining}if(l.remKg===undefined)l.remKg=Math.round((l.rem||0)*CW*100)/100});
+      d.hist.forEach(h=>{if(!h.act)h.act=h.action||'in';if(h.action)delete h.action;if(!h.wh)h.wh='1'});
+      if(!d.tags)d.tags=['제조용','판매'];
+      _data=d;localStorage.setItem(SK_DATA,JSON.stringify(d));
+    }catch(e){}
+  }
+}
+
+// ─── 데이터 저장 ───
+async function svConfig(){
+  if(!_sb){localStorage.setItem(SK_DATA,JSON.stringify(_data));return}
+  await _sb.from('ginseng_config').upsert({id:1,types:_data.types,tags:_data.tags,warehouses:_data.warehouses,sets:_data.sets});
+}
+async function svLot(lot){
+  const idx=_data.lots.findIndex(l=>l.id===lot.id);
+  if(idx>=0)_data.lots[idx]=lot;else _data.lots.push(lot);
+  if(!_sb){localStorage.setItem(SK_DATA,JSON.stringify(_data));return}
+  await _sb.from('ginseng_lots').upsert(lotToRow(lot));
+}
+async function svManyLots(lots){
+  lots.forEach(lot=>{const idx=_data.lots.findIndex(l=>l.id===lot.id);if(idx>=0)_data.lots[idx]=lot;else _data.lots.push(lot)});
+  if(!_sb){localStorage.setItem(SK_DATA,JSON.stringify(_data));return}
+  await _sb.from('ginseng_lots').upsert(lots.map(lotToRow));
+}
+async function svHist(h){
+  _data.hist.push(h);
+  if(!_sb){localStorage.setItem(SK_DATA,JSON.stringify(_data));return}
+  await _sb.from('ginseng_history').insert(histToRow(h));
+}
+async function delLotDB(id){
+  _data.lots=_data.lots.filter(l=>l.id!==id);
+  if(!_sb){localStorage.setItem(SK_DATA,JSON.stringify(_data));return}
+  await _sb.from('ginseng_lots').delete().eq('id',id);
+}
+
+// ─── 실시간 동기화 ───
+function setupRealtime(){
+  if(!_sb)return;
+  if(_realtimeCh){_sb.removeChannel(_realtimeCh)}
+  let timer=null;
+  function refresh(){
+    clearTimeout(timer);
+    timer=setTimeout(async()=>{await loadData();renderCurrent();},400);
+  }
+  _realtimeCh=_sb.channel('ginseng-changes')
+    .on('postgres_changes',{event:'*',schema:'public',table:'ginseng_lots'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'ginseng_history'},refresh)
+    .on('postgres_changes',{event:'*',schema:'public',table:'ginseng_config'},refresh)
+    .subscribe();
+}
+
+function renderCurrent(){
+  if(_currentTab==='dashboard')renderDash();
+  else if(_currentTab==='inventory')renderInv();
+  else if(_currentTab==='history'){refreshHFilt();renderHist()}
+}
+
+// ─── 탭 ───
+function switchTab(name){
+  document.querySelectorAll('.tab').forEach(el=>el.classList.remove('active'));
+  document.querySelectorAll('nav button').forEach(el=>el.classList.remove('active'));
+  $('tab-'+name).classList.add('active');
+  document.querySelector('nav button[data-tab="'+name+'"]').classList.add('active');
+  _currentTab=name;
+  if(name==='dashboard')renderDash();
+  if(name==='inventory'){fillAllWh();renderInv()}
+  if(name==='history'){fillAllWh();refreshHFilt();renderHist()}
+  if(name==='settings')renderSets();
+  if(name==='outbound'){fillAllWh();renderOutLots();renderOutTags()}
+  if(name==='transfer'){fillAllWh();renderTrInfo()}
+  if(name==='inbound')fillAllWh();
+}
+$('mainNav').onclick=e=>{const b=e.target.closest('button[data-tab]');if(b)switchTab(b.dataset.tab)};
+
+// ─── 창고 select ───
+function fillWh(selId,inclAll){
+  const d=db(),sel=$(selId);if(!sel)return;
+  const cur=sel.value;
+  sel.innerHTML=(inclAll?'<option value="">전체 창고</option>':'')+d.warehouses.map(w=>'<option value="'+esc(w.id)+'">'+esc(w.name)+'</option>').join('');
+  if(cur&&d.warehouses.find(w=>w.id===cur))sel.value=cur;
+}
+function fillAllWh(){fillWh('invWhFilter',true);fillWh('inWh',false);fillWh('outWh',false);fillWh('trFrom',false);fillWh('trTo',false)}
+
+// ─── 콤보박스 ───
+function setupCombo(iId,dId,cId,onSel){
+  const inp=$(iId),dd=$(dId),ar=document.querySelector('#'+cId+' .combo-arrow');
+  let hl=-1;
+  function opts(q){const d=db(),ql=q.trim().toLowerCase();let f=ql?d.types.filter(t=>t.toLowerCase().includes(ql)):[...d.types];f.sort();if(ql&&!d.types.some(t=>t.toLowerCase()===ql))f.push('__NEW__'+q.trim());return f}
+  function render(o){hl=-1;if(!o.length){dd.classList.remove('open');return}dd.innerHTML=o.map((x,i)=>{if(x.startsWith('__NEW__'))return'<div class="combo-opt new" data-i="'+i+'" data-v="'+esc(x.slice(7))+'">+ "'+esc(x.slice(7))+'" 추가</div>';return'<div class="combo-opt" data-i="'+i+'" data-v="'+esc(x)+'"><span class="combo-opt-name">'+esc(x)+'</span><span class="combo-opt-del" data-del="'+esc(x)+'">×</span></div>'}).join('');dd.classList.add('open')}
+  function pick(v){inp.value=v;dd.classList.remove('open');const d=db();if(!d.types.includes(v)){d.types.push(v);d.types.sort();svConfig()}if(onSel)onSel(v)}
+  inp.addEventListener('input',function(){render(opts(this.value))});
+  inp.addEventListener('focus',function(){render(opts(this.value))});
+  inp.addEventListener('keydown',function(e){const items=dd.querySelectorAll('.combo-opt');if(!dd.classList.contains('open')||!items.length)return;if(e.key==='ArrowDown'){e.preventDefault();hl=Math.min(hl+1,items.length-1);items.forEach((el,i)=>el.classList.toggle('hl',i===hl))}else if(e.key==='ArrowUp'){e.preventDefault();hl=Math.max(hl-1,0);items.forEach((el,i)=>el.classList.toggle('hl',i===hl))}else if(e.key==='Enter'){e.preventDefault();hl>=0&&hl<items.length?pick(items[hl].dataset.v):this.value.trim()&&pick(this.value.trim())}else if(e.key==='Escape')dd.classList.remove('open')});
+  dd.addEventListener('click',e=>{const del=e.target.closest('.combo-opt-del');if(del){e.stopPropagation();const name=del.dataset.del;const d=db();if(d.lots.some(l=>l.type===name&&l.rem>0))return toast('재고 남아있어 삭제 불가');d.types=d.types.filter(t=>t!==name);svConfig();render(opts(inp.value));toast(name+' 삭제됨');return}const o=e.target.closest('.combo-opt');if(o)pick(o.dataset.v)});
+  ar.addEventListener('click',()=>{if(dd.classList.contains('open'))dd.classList.remove('open');else{inp.focus();render(opts(''))}});
+  document.addEventListener('click',e=>{if(!e.target.closest('#'+cId))dd.classList.remove('open')});
+}
+
+// ─── 대시보드 ───
+function renderDash(){
+  const d=db();
+  const al=d.lots.filter(l=>l.rem>0);
+  const tc=Math.round(al.reduce((s,l)=>s+l.rem,0)*10)/10;
+  const tk=Math.round(tc*CW*100)/100;
+  const whC={};d.warehouses.forEach(w=>whC[w.id]=0);al.forEach(l=>{whC[l.wh]=(whC[l.wh]||0)+l.rem});
+  $('dashCards').innerHTML=
+    '<div class="dash-card"><div class="dash-num">'+new Set(al.map(l=>l.type)).size+'</div><div class="dash-label">원물 종류</div></div>'+
+    '<div class="dash-card"><div class="dash-num">'+tc+'</div><div class="dash-label">총 재고 (채)</div></div>'+
+    '<div class="dash-card"><div class="dash-num">'+tk+'</div><div class="dash-label">총 재고 (kg)</div></div>'+
+    '<div class="dash-card"><div class="dash-num">'+al.length+'</div><div class="dash-label">활성 LOT 수</div></div>'+
+    d.warehouses.map(w=>'<div class="dash-card"><div class="dash-num">'+Math.round((whC[w.id]||0)*10)/10+'</div><div class="dash-label">'+esc(w.name)+' (채)</div></div>').join('');
+  const warn=d.sets.warnDays||30;
+  const old=al.filter(l=>daysSince(l.date)>warn).sort((a,b)=>new Date(a.date)-new Date(b.date));
+  $('dashOld').innerHTML=old.length?old.slice(0,10).map(l=>'<div class="old-warn"><span>'+esc(l.type)+' · '+l.date+' · '+esc(whName(l.wh))+' · '+l.rem+'채</span><span class="old-badge">'+daysSince(l.date)+'일</span></div>').join(''):'<div style="text-align:center;padding:.8rem;color:var(--tl)">경고 재고 없음</div>';
+  const recent=d.hist.slice(-5).reverse();
+  $('dashRecent').innerHTML=recent.length?recent.map(h=>{const icon=h.act==='in'?'+':h.act==='out'?'-':'⇄';const cls=h.act==='in'?'in':h.act==='out'?'out':'tr';return'<div class="hist-item"><div><span class="hist-type">'+esc(h.type)+'</span><div class="hist-date">'+h.date+(h.wh?' · '+esc(whName(h.wh)):'')+'</div></div><span class="hist-qty '+cls+'">'+icon+(h.act==='out'?h.qty:h.act==='transfer'?h.kg:h.qty)+(h.act==='out'?'kg':'채')+'</span></div>'}).join(''):'<div style="text-align:center;padding:.8rem;color:var(--tl)">활동 없음</div>';
+}
+
+// ─── 입고 ───
+function calcIn(){
+  const w=parseFloat($('inWeight').value)||0,ppu=parseFloat($('inPpu').value)||0;
+  const{net,chai}=calcChai(w);
+  $('pNet').textContent=w>0?net.toFixed(2)+' kg':'-';
+  $('pChai').textContent=w>0?chai+' 채':'-';
+  $('pPpu').textContent=ppu>0?fmtN(ppu)+' 원':'-';
+  $('pTotal').textContent=(ppu>0&&chai>0)?chai+' 채 × '+fmtN(ppu)+' 원 = '+fmtN(ppu*chai)+' 원':'-';
+}
+
+async function doInbound(){
+  const d=db(),type=$('inTypeI').value.trim(),date=$('inDate').value,wh=$('inWh').value;
+  const weight=parseFloat($('inWeight').value),ppu=parseFloat($('inPpu').value)||0;
+  if(!type)return toast('원물 종류를 입력하세요');
+  if(!date)return toast('입고일을 입력하세요');
+  if(!weight||weight<=BW)return toast('총중량은 '+BW+'kg 초과여야 합니다');
+  if(!d.types.includes(type)){d.types.push(type);d.types.sort();await svConfig()}
+  const{net,chai}=calcChai(weight);
+  if(chai<=0)return toast('채 수가 0입니다');
+  const totalAmt=ppu>0?ppu*chai:null;
+  const lot={id:gid(),type,date,wh,totalWt:weight,netWt:net,chai,rem:chai,remKg:Math.round(chai*CW*100)/100,ppu:ppu||null,totalAmt,created:new Date().toISOString()};
+  await svLot(lot);
+  await svHist({id:gid(),act:'in',type,date,wh,qty:chai,kg:net,totalWt:weight,ppu:ppu||null,totalAmt,lotId:lot.id,created:new Date().toISOString()});
+  toast(type+' '+chai+'채 ('+net+'kg) '+whName(wh)+' 입고 완료');
+  $('inWeight').value='';$('inPpu').value='';$('inTypeI').value='';calcIn();
+}
+
+// ─── 출고 ───
+function renderOutLots(){
+  const d=db(),type=$('outTypeI').value.trim(),wh=$('outWh').value;
+  const lots=d.lots.filter(l=>l.type===type&&l.wh===wh&&l.rem>0).sort((a,b)=>a.date.localeCompare(b.date));
+  const c=$('outLotList');
+  if(!type||!lots.length){c.innerHTML='<div style="font-size:.8rem;color:var(--tl);padding:.4rem">'+(type?'해당 창고에 재고 없음':'원물을 선택하세요')+'</div>';calcOut();return}
+  c.innerHTML=lots.map(l=>{const days=daysSince(l.date);const ac=days>60?'age-old':days>30?'age-mid':'age-ok';return'<div class="lot-sel-item"><div class="lot-sel-info">'+esc(l.date)+' <span class="lot-age '+ac+'">'+days+'일</span></div><span class="lot-sel-remain">'+l.rem+'채 ('+l.remKg+'kg)</span><input type="number" step="0.1" min="0" max="'+l.remKg+'" placeholder="kg" data-lid="'+l.id+'" oninput="calcOut()"></div>'}).join('');
+  calcOut();
+}
+function calcOut(){
+  let t=0;document.querySelectorAll('#outLotList input[type=number]').forEach(i=>{t+=parseFloat(i.value)||0});
+  $('oKg').textContent=t>0?Math.round(t*100)/100+' kg':'-';
+  $('oChai').textContent=t>0?Math.round(t/CW*10)/10+' 채':'-';
+}
+
+function renderOutTags(){
+  const d=db(),area=$('outTagArea');
+  if(!area)return;
+  area.innerHTML='<div class="tag-inline" id="tagInline">'+d.tags.map(t=>'<span class="tag-pick'+((_selectedTag===t)?' sel':'')+'" data-tv="'+esc(t)+'">'+esc(t)+'<span class="tag-x" data-td="'+esc(t)+'">×</span></span>').join('')+'</div><div class="tag-add-inline"><input type="text" id="outNewTag" placeholder="새 태그 추가"><button class="btn btn-p btn-sm" onclick="addOutTag()">+</button></div>';
+  $('tagInline').onclick=async function(e){
+    const del=e.target.closest('.tag-x');
+    if(del){e.stopPropagation();const n=del.dataset.td;const d=db();d.tags=d.tags.filter(t=>t!==n);await svConfig();if(_selectedTag===n)_selectedTag='';renderOutTags();renderTagList();toast(n+' 삭제');return}
+    const pick=e.target.closest('.tag-pick');
+    if(pick){_selectedTag=_selectedTag===pick.dataset.tv?'':pick.dataset.tv;renderOutTags()}
+  };
+}
+async function addOutTag(){
+  const i=$('outNewTag'),n=i.value.trim();if(!n)return;
+  const d=db();if(d.tags.includes(n))return toast('이미 존재');
+  d.tags.push(n);await svConfig();i.value='';_selectedTag=n;renderOutTags();renderTagList();toast(n+' 추가');
+}
+
+async function doOutbound(){
+  const d=db(),type=$('outTypeI').value.trim(),date=$('outDate').value;
+  const tag=_selectedTag,memo=$('outMemo').value.trim();
+  if(!type)return toast('원물 종류를 입력하세요');
+  if(!date)return toast('출고일을 입력하세요');
+  const inputs=document.querySelectorAll('#outLotList input[type=number]');
+  let totalKg=0,details=[],changedLots=[],err=null;
+  inputs.forEach(inp=>{
+    if(err)return;
+    const kg=parseFloat(inp.value)||0;if(kg<=0)return;
+    const lid=inp.dataset.lid,lot=d.lots.find(l=>l.id===lid);if(!lot)return;
+    if(kg>lot.remKg+0.01){err=lot.date+' LOT: '+kg+'kg 초과 (잔여 '+lot.remKg+'kg)';return}
+    const chai=Math.round(kg/CW*10)/10;
+    lot.rem=Math.round(Math.max(0,lot.rem-chai)*10)/10;
+    lot.remKg=Math.round(Math.max(0,lot.remKg-kg)*100)/100;
+    changedLots.push(lot);details.push({lotId:lid,lotDate:lot.date,kg,chai});totalKg+=kg;
+  });
+  if(err)return toast(err);
+  if(totalKg<=0)return toast('출고할 kg을 입력하세요');
+  const wh=$('outWh').value,chai=Math.round(totalKg/CW*10)/10;
+  await svManyLots(changedLots);
+  await svHist({id:gid(),act:'out',type,date,wh,qty:Math.round(totalKg*100)/100,chai,tag:tag||null,memo:memo||null,details,created:new Date().toISOString()});
+  toast(type+' '+Math.round(totalKg*100)/100+'kg ('+chai+'채) 출고 완료');
+  inputs.forEach(i=>i.value='');$('outMemo').value='';_selectedTag='';
+  renderOutLots();renderOutTags();
+}
+
+// ─── 창고 이동 ───
+function renderTrInfo(){
+  const d=db(),type=$('trTypeI').value.trim(),from=$('trFrom').value;
+  const lots=d.lots.filter(l=>l.type===type&&l.wh===from&&l.rem>0);
+  const totalKg=Math.round(lots.reduce((s,l)=>s+l.rem,0)*CW*100)/100;
+  const totalChai=Math.round(lots.reduce((s,l)=>s+l.rem,0)*10)/10;
+  $('trStock').textContent=totalKg>0?totalKg+' kg ('+totalChai+' 채)':type?'재고 없음':'-';
+  calcTr();
+}
+function calcTr(){
+  const d=db(),type=$('trTypeI').value.trim(),from=$('trFrom').value;
+  const lots=d.lots.filter(l=>l.type===type&&l.wh===from&&l.rem>0);
+  const totalKg=Math.round(lots.reduce((s,l)=>s+l.rem,0)*CW*100)/100;
+  const kg=parseFloat($('trKg').value)||0;
+  $('trChai').textContent=kg>0?Math.round(kg/CW*10)/10+' 채':'-';
+  $('trRemain').textContent=kg>0?Math.round(Math.max(0,totalKg-kg)*100)/100+' kg':'-';
+}
+
+async function doTransfer(){
+  const d=db(),type=$('trTypeI').value.trim(),from=$('trFrom').value,to=$('trTo').value;
+  const kg=parseFloat($('trKg').value),date=$('trDate').value;
+  if(!type)return toast('원물 종류를 입력하세요');
+  if(from===to)return toast('출발/도착 창고가 같습니다');
+  if(!kg||kg<=0)return toast('이동할 kg을 입력하세요');
+  if(!date)return toast('이동일을 입력하세요');
+  const chai=Math.round(kg/CW*10)/10;
+  const lots=d.lots.filter(l=>l.type===type&&l.wh===from&&l.rem>0).sort((a,b)=>a.date.localeCompare(b.date));
+  const totalChai=Math.round(lots.reduce((s,l)=>s+l.rem,0)*10)/10;
+  if(chai>totalChai)return toast('재고 부족! 현재 '+totalChai+'채 ('+Math.round(totalChai*CW*100)/100+'kg)');
+  let remain=chai;const details=[],changedLots=[],newLots=[];
+  for(const lot of lots){
+    if(remain<=0)break;
+    const take=Math.min(lot.rem,remain),takeKg=Math.round(take*CW*100)/100;
+    const dbLot=d.lots.find(l=>l.id===lot.id);
+    dbLot.rem=Math.round((dbLot.rem-take)*10)/10;dbLot.remKg=Math.round(dbLot.rem*CW*100)/100;
+    changedLots.push(dbLot);
+    const nl={id:gid(),type,date:lot.date,wh:to,totalWt:null,netWt:null,chai:take,rem:take,remKg:takeKg,ppu:lot.ppu,totalAmt:lot.ppu?lot.ppu*take:null,fromTransfer:true,origLotId:lot.id,created:new Date().toISOString()};
+    newLots.push(nl);details.push({fromLotId:lot.id,lotDate:lot.date,qty:take,kg:takeKg,newLotId:nl.id});remain-=take;
+  }
+  await svManyLots([...changedLots,...newLots]);
+  await svHist({id:gid(),act:'transfer',type,date,fromWh:from,toWh:to,qty:chai,kg,details,created:new Date().toISOString()});
+  toast(type+' '+kg+'kg '+whName(from)+'→'+whName(to)+' 이동 완료');
+  $('trKg').value='';renderTrInfo();
+}
+
+// ─── 재고 ───
+function renderInv(){
+  const d=db(),search=($('invSearch').value||'').trim().toLowerCase(),whF=$('invWhFilter').value;
+  fillWh('invWhFilter',true);$('invWhFilter').value=whF;
+  const c=$('invList'),sc=$('invWhSummary'),warn=d.sets.warnDays||30;
+  if(!whF){
+    const wt={};d.lots.filter(l=>l.rem>0).forEach(l=>{if(!wt[l.wh])wt[l.wh]=0;wt[l.wh]+=l.rem});
+    sc.innerHTML='<div class="wh-summary">'+d.warehouses.map(w=>{const ch=Math.round((wt[w.id]||0)*10)/10;return'<div class="wh-sum-card"><div class="wh-sum-name">'+esc(w.name)+'</div><div class="wh-sum-val">'+ch+' 채</div><div class="wh-sum-kg">'+Math.round(ch*CW*100)/100+' kg</div></div>'}).join('')+'</div>';
+    let html='';
+    for(const w of d.warehouses){
+      const wl=d.lots.filter(l=>l.rem>0&&l.wh===w.id&&(!search||l.type.toLowerCase().includes(search)));
+      if(!wl.length)continue;
+      const tm={};wl.forEach(l=>{if(!tm[l.type])tm[l.type]=[];tm[l.type].push(l)});
+      const wTotal=Math.round(wl.reduce((s,l)=>s+l.rem,0)*10)/10;
+      html+='<div class="wh-group-hd">'+esc(w.name)+' (총 '+wTotal+'채 / '+Math.round(wTotal*CW*100)/100+'kg)</div>';
+      html+=Object.keys(tm).sort().map(t=>renderInvItem(d,t,tm[t],warn)).join('');
+    }
+    c.innerHTML=html||'<div style="text-align:center;padding:2rem;color:var(--tl)">재고 없음</div>';
+  }else{
+    sc.innerHTML='';
+    const map={};
+    d.lots.filter(l=>l.rem>0&&l.wh===whF&&(!search||l.type.toLowerCase().includes(search))).forEach(l=>{if(!map[l.type])map[l.type]=[];map[l.type].push(l)});
+    const types=Object.keys(map).sort();
+    c.innerHTML=types.length?types.map(t=>renderInvItem(d,t,map[t],warn)).join(''):'<div style="text-align:center;padding:2rem;color:var(--tl)">재고 없음</div>';
+  }
+}
+function renderInvItem(d,type,lots,warn){
+  lots.sort((a,b)=>a.date.localeCompare(b.date));
+  const tc=Math.round(lots.reduce((s,l)=>s+l.rem,0)*10)/10,tk=Math.round(tc*CW*100)/100;
+  return'<div class="inv-item"><div class="inv-hd" onclick="this.nextElementSibling.classList.toggle(\'open\')"><span class="inv-name">'+esc(type)+'</span><div class="inv-rt"><div class="inv-total">'+tc+' 채</div><div class="inv-sub">'+tk+' kg</div></div></div><div class="inv-lots">'+lots.map(l=>{const pct=l.chai>0?(l.rem/l.chai*100):100,days=daysSince(l.date),ac=days>60?'age-old':days>warn?'age-mid':'age-ok';return'<div class="lot-r"><span class="lot-date">'+esc(l.date)+'</span><span class="lot-wh">'+esc(whName(l.wh))+'</span><div class="lot-bar"><div class="lot-fill" style="width:'+pct+'%"></div></div><span class="lot-info">'+l.rem+'/'+l.chai+' 채<br><span class="lot-info-s">'+l.remKg+'/'+Math.round(l.chai*CW*100)/100+' kg</span></span><span class="lot-age '+ac+'">'+days+'일</span></div>'}).join('')+'</div></div>';
+}
+
+// ─── 이력 ───
+function renderHist(){
+  const d=db(),tf=$('hFilt').value,af=$('hAct').value;
+  let items=[...d.hist].reverse();
+  if(tf)items=items.filter(h=>h.type===tf);
+  if(af)items=items.filter(h=>h.act===af);
+  const c=$('histList');
+  if(!items.length){c.innerHTML='<div style="text-align:center;padding:1rem;color:var(--tl)">이력 없음</div>';return}
+  c.innerHTML=items.map(h=>{
+    const isIn=h.act==='in',isOut=h.act==='out',isTr=h.act==='transfer';
+    let det='';
+    if(isIn)det='총중량 '+h.totalWt+'kg / 실중량 '+h.kg+'kg'+(h.ppu?' / 채당 '+fmtN(h.ppu)+'원':'')+(h.totalAmt?' / 총 '+fmtN(h.totalAmt)+'원':'');
+    if(isOut){det=h.details?h.details.map(x=>x.lotDate+'('+x.kg+'kg)').join(', '):'';if(h.tag)det='<span class="tag tag-use">'+esc(h.tag)+'</span> '+det;if(h.memo)det+=' · '+esc(h.memo)}
+    if(isTr)det=esc(whName(h.fromWh))+'→'+esc(whName(h.toWh))+(h.details?' / '+h.details.map(x=>x.lotDate+'('+x.kg+'kg)').join(', '):'');
+    const whI=isIn||isOut?' · '+esc(whName(h.wh)):'';
+    const cls=isIn?'in':isOut?'out':'tr';
+    const icon=isIn?'+':isOut?'-':'⇄';
+    const mainVal=isOut?h.qty:isTr?h.kg:h.qty;
+    const mainUnit=isOut?'kg':isTr?'kg':'채';
+    const sub=isIn?h.kg+'kg':isOut?h.chai+' 채':h.qty+' 채';
+    return'<div class="hist-item"><div><span class="hist-type">'+esc(h.type)+'</span><div class="hist-date">'+h.date+whI+'</div>'+(det?'<div class="hist-det">'+det+'</div>':'')+'</div><div class="hist-rt"><div class="hist-qty '+cls+'">'+icon+mainVal+' '+mainUnit+'</div><div class="hist-kg">'+sub+'</div></div></div>'
+  }).join('');
+}
+function refreshHFilt(){
+  const d=db(),sel=$('hFilt'),cur=sel.value;
+  const types=[...new Set(d.hist.map(h=>h.type))].sort();
+  sel.innerHTML='<option value="">전체 종류</option>'+types.map(t=>'<option value="'+esc(t)+'">'+esc(t)+'</option>').join('');
+  if(types.includes(cur))sel.value=cur;
+}
+
+// ─── 엑셀 ───
+function exportExcel(){
+  const d=db();
+  const rows=d.hist.map(h=>{const isIn=h.act==='in',isOut=h.act==='out',isTr=h.act==='transfer';return{'일자':h.date,'유형':isIn?'입고':isOut?'출고':'창고이동','원물종류':h.type,'창고':isIn||isOut?whName(h.wh):whName(h.fromWh)+'→'+whName(h.toWh),'수량(채)':isOut?h.chai:h.qty,'수량(kg)':isOut?h.qty:h.kg||Math.round((h.qty||0)*CW*100)/100,'총중량(kg)':h.totalWt||'','채당금액':h.ppu||'','총금액':h.totalAmt||'','용도태그':h.tag||'','메모':h.memo||'','상세':h.details?h.details.map(x=>x.lotDate+'('+(x.kg||x.qty)+')').join(', '):''}});
+  if(!rows.length)return toast('이력이 없습니다');
+  const ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'이력');
+  const inv=d.lots.filter(l=>l.rem>0).sort((a,b)=>a.type.localeCompare(b.type)||a.date.localeCompare(b.date)).map(l=>({'원물종류':l.type,'입고일':l.date,'창고':whName(l.wh),'잔여채수':l.rem,'잔여kg':l.remKg,'원래채수':l.chai,'채당금액':l.ppu||'','경과일수':daysSince(l.date)}));
+  if(inv.length){XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(inv),'재고현황')}
+  XLSX.writeFile(wb,'인삼재고_'+today()+'.xlsx');toast('엑셀 내보내기 완료');
+}
+
+// ─── 설정 ───
+function renderSets(){
+  const d=db();
+  $('sDec').checked=d.sets.dec;
+  $('sWarnDays').value=d.sets.warnDays||30;
+  // Supabase 상태 배너
+  const banner=$('sbStatusBanner');
+  if(_sbConnected)banner.innerHTML='<div class="sb-status ok">☁ 연결됨 - 모든 직원이 실시간 공유 중입니다</div>';
+  else banner.innerHTML='<div class="sb-status local">⚠ 로컬 저장 중 - 이 기기에서만 데이터가 보입니다</div>';
+  // Supabase credentials
+  const creds=JSON.parse(localStorage.getItem(SK_CREDS)||'null');
+  if(creds){$('sbUrl').value=creds.url||'';$('sbKey').value=creds.key||''}
+  renderWhEdit();renderTypeList();renderTagList();
+}
+async function saveSets(){
+  const d=db();d.sets.dec=$('sDec').checked;d.sets.warnDays=parseInt($('sWarnDays').value)||30;await svConfig();toast('설정 저장')
+}
+function renderWhEdit(){
+  const d=db();$('whEditList').innerHTML=d.warehouses.map(w=>'<div class="wh-edit-row"><span>'+esc(w.id)+'번</span><input type="text" value="'+esc(w.name)+'" data-wid="'+esc(w.id)+'"></div>').join('');
+}
+async function saveWhNames(){
+  const d=db();
+  document.querySelectorAll('#whEditList input').forEach(inp=>{const wid=inp.dataset.wid,name=inp.value.trim();if(!name)return;const w=d.warehouses.find(x=>x.id===wid);if(w)w.name=name});
+  await svConfig();fillAllWh();toast('창고 이름 저장됨');
+}
+function renderTypeList(){const d=db();$('typeList').innerHTML=d.types.map(t=>'<span class="tag-item">'+esc(t)+' <span class="tag-rm" data-t="'+esc(t)+'" data-k="type">×</span></span>').join('')}
+function renderTagList(){const d=db();$('tagList').innerHTML=d.tags.map(t=>'<span class="tag-item">'+esc(t)+' <span class="tag-rm" data-t="'+esc(t)+'" data-k="tag">×</span></span>').join('')}
+document.addEventListener('click',async e=>{
+  if(!e.target.classList.contains('tag-rm'))return;
+  const name=e.target.dataset.t,kind=e.target.dataset.k,d=db();
+  if(kind==='type'){if(d.lots.some(l=>l.type===name&&l.rem>0))return toast('재고 남아있어 삭제 불가');d.types=d.types.filter(t=>t!==name);await svConfig();renderTypeList();toast(name+' 삭제')}
+  if(kind==='tag'){d.tags=d.tags.filter(t=>t!==name);await svConfig();renderTagList();toast(name+' 삭제')}
+});
+async function addType(){const i=$('newType'),n=i.value.trim();if(!n)return;const d=db();if(d.types.includes(n))return toast('이미 존재');d.types.push(n);d.types.sort();await svConfig();i.value='';renderTypeList();toast(n+' 추가')}
+async function addTag(){const i=$('newTag'),n=i.value.trim();if(!n)return;const d=db();if(d.tags.includes(n))return toast('이미 존재');d.tags.push(n);await svConfig();i.value='';renderTagList();renderOutTags();toast(n+' 추가')}
+
+// ─── 데이터 관리 ───
+function expData(){const d=db();const b=new Blob([JSON.stringify(d,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='인삼재고_'+today()+'.json';a.click();URL.revokeObjectURL(a.href);toast('내보내기 완료')}
+async function impData(e){const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=async ev=>{try{const data=JSON.parse(ev.target.result);if(!data.lots||!data.types)throw new Error('형식 오류');_data=data;if(!_sb)localStorage.setItem(SK_DATA,JSON.stringify(data));else{await svConfig();await _sb.from('ginseng_lots').delete().neq('id','__none__');await _sb.from('ginseng_history').delete().neq('id','__none__');if(data.lots.length)await _sb.from('ginseng_lots').insert(data.lots.map(lotToRow));if(data.hist.length)await _sb.from('ginseng_history').insert(data.hist.map(histToRow))}toast('가져오기 완료');await loadData();renderCurrent()}catch(err){toast('실패: '+err.message)}};r.readAsText(f);e.target.value=''}
+function confirmReset(){showC('전체 초기화','모든 데이터가 삭제됩니다.',async()=>{if(_sb){await _sb.from('ginseng_lots').delete().neq('id','__none__');await _sb.from('ginseng_history').delete().neq('id','__none__');_data.lots=[];_data.hist=[];await svConfig()}else{localStorage.removeItem(SK_DATA);_data=defData()}toast('초기화 완료');renderCurrent();renderSets()})}
+
+// ─── 유틸 ───
+function setLoading(on){$('loadingOv').classList.toggle('on',on)}
+function showC(t,m,fn){$('cTitle').textContent=t;$('cMsg').textContent=m;$('cBtn').onclick=()=>{closeM();fn()};$('cModal').classList.add('open')}
+function closeM(){$('cModal').classList.remove('open')}
+function toast(m){const el=$('toast');el.textContent=m;el.classList.add('show');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('show'),2800)}
+
+// ─── 초기화 ───
+async function init(){
+  await loadData();
+  $('inDate').value=today();$('outDate').value=today();$('trDate').value=today();
+  fillAllWh();
+  setupCombo('inTypeI','inTypeD','inTypeC',null);
+  setupCombo('outTypeI','outTypeD','outTypeC',()=>renderOutLots());
+  setupCombo('trTypeI','trTypeD','trTypeC',()=>renderTrInfo());
+  $('outTypeI').addEventListener('input',renderOutLots);
+  $('trTypeI').addEventListener('input',renderTrInfo);
+  // Supabase 자동 재연결
+  const creds=JSON.parse(localStorage.getItem(SK_CREDS)||'null');
+  if(creds&&creds.url&&creds.key){
+    try{
+      const{createClient}=window.supabase;
+      _sb=createClient(creds.url,creds.key);
+      const{error}=await _sb.from('ginseng_config').select('id').single();
+      if(error&&error.code!=='PGRST116')throw error;
+      _sbConnected=true;
+      await loadData();
+      setupRealtime();
+      setConnBadge('ok');
+    }catch(e){_sb=null;_sbConnected=false;setConnBadge('no')}
+  }else{setConnBadge('no')}
+  renderOutTags();renderDash();renderSets();
+}
+init();
+</script>
+</body>
+</html>
