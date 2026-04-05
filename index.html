@@ -68,7 +68,7 @@ nav button.active{color:var(--primary);border-bottom-color:var(--primary);backgr
 .inv-sub{font-size:.7rem;color:var(--tl)}
 .inv-lots{display:none;border-top:1px solid var(--bdr);padding:.3rem .5rem}
 .inv-lots.open{display:block}
-.lot-r{display:grid;grid-template-columns:75px auto 1fr auto auto;align-items:center;padding:.35rem .3rem;font-size:.78rem;border-bottom:1px solid #f8f8f8;gap:.4rem}
+.lot-r{display:grid;grid-template-columns:75px auto 1fr auto auto auto;align-items:center;padding:.35rem .3rem;font-size:.78rem;border-bottom:1px solid #f8f8f8;gap:.4rem}
 .lot-r:last-child{border-bottom:none}
 .lot-date{color:var(--tl)}
 .lot-wh{font-size:.7rem;background:rgba(45,106,79,.08);border-radius:3px;padding:.1rem .3rem;color:var(--pd)}
@@ -151,7 +151,7 @@ nav button.active{color:var(--primary);border-bottom-color:var(--primary);backgr
 /* loading overlay */
 .loading-ov{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(255,255,255,.7);z-index:300;align-items:center;justify-content:center;font-size:.9rem;color:var(--primary);font-weight:600}
 .loading-ov.on{display:flex}
-@media(max-width:480px){.row2,.row3{grid-template-columns:1fr}.dash-grid{grid-template-columns:1fr 1fr}nav button{font-size:.72rem;padding:.55rem .3rem}.lot-r{grid-template-columns:65px auto 1fr auto}}
+@media(max-width:480px){.row2,.row3{grid-template-columns:1fr}.dash-grid{grid-template-columns:1fr 1fr}nav button{font-size:.72rem;padding:.55rem .3rem}.lot-r{grid-template-columns:65px auto 1fr auto auto}}
 </style>
 </head>
 <body>
@@ -197,14 +197,15 @@ nav button.active{color:var(--primary);border-bottom-color:var(--primary);backgr
       <div class="fg"><label>입고일</label><input type="date" id="inDate"></div>
       <div class="fg"><label>창고</label><select id="inWh"></select></div>
     </div>
-    <div class="row2">
-      <div class="fg"><label>총중량 (kg)</label><input type="number" id="inWeight" step="0.1" min="0" placeholder="30" oninput="calcIn()"></div>
+    <div class="row3">
+      <div class="fg"><label>총중량 (kg)</label><input type="number" id="inWeight" step="0.1" min="0" placeholder="69.5" oninput="calcIn()"></div>
+      <div class="fg"><label>박스 수 (개)</label><input type="number" id="inBoxes" step="1" min="0" placeholder="3" oninput="calcIn()"></div>
       <div class="fg"><label>1채당 금액 (원)</label><input type="number" id="inPpu" step="100" min="0" placeholder="15000" oninput="calcIn()"></div>
     </div>
     <div class="prev">
-      <div class="r"><span>박스무게(고정)</span><span class="v">3.0 kg</span></div>
-      <div class="r"><span>실중량</span><span class="v" id="pNet">-</span></div>
-      <div class="r"><span>채 수</span><span class="v" id="pChai">-</span></div>
+      <div class="r"><span>총 중량</span><span class="v" id="pTotalWt">-</span></div>
+      <div class="r"><span>박스 차감 후 중량 (박스 1개 × 3kg)</span><span class="v" id="pNet">-</span></div>
+      <div class="r"><span>최종 채 수 (0.5단위 내림)</span><span class="v" id="pChai">-</span></div>
       <div class="r"><span>채당 단가</span><span class="v" id="pPpu">-</span></div>
       <div class="r"><span>총 금액 (채 수 × 채당 단가)</span><span class="v" id="pTotal">-</span></div>
     </div>
@@ -258,7 +259,7 @@ nav button.active{color:var(--primary);border-bottom-color:var(--primary);backgr
 <div id="tab-history" class="tab">
   <div class="row3" style="margin-bottom:.6rem">
     <div class="fg" style="margin:0"><select id="hFilt" onchange="renderHist()"><option value="">전체 종류</option></select></div>
-    <div class="fg" style="margin:0"><select id="hAct" onchange="renderHist()"><option value="">전체 유형</option><option value="in">입고</option><option value="out">출고</option><option value="transfer">이동</option></select></div>
+    <div class="fg" style="margin:0"><select id="hAct" onchange="renderHist()"><option value="">전체 유형</option><option value="in">입고</option><option value="out">출고</option><option value="transfer">이동</option><option value="adjust">재고조정</option></select></div>
     <div><button class="btn btn-o btn-sm" onclick="exportExcel()" style="height:100%">엑셀 내보내기</button></div>
   </div>
   <div class="card" id="histList"></div>
@@ -297,9 +298,13 @@ nav button.active{color:var(--primary);border-bottom-color:var(--primary);backgr
     </div>
   </div>
   <div class="card">
-    <h3>창고 이름 관리</h3>
+    <h3>창고 관리</h3>
     <div id="whEditList"></div>
-    <button class="btn btn-p btn-sm" style="margin-top:.5rem" onclick="saveWhNames()">창고 이름 저장</button>
+    <div class="add-row" style="margin-top:.6rem">
+      <input type="text" id="newWhName" placeholder="새 창고 이름">
+      <button class="btn btn-p btn-sm" onclick="addWh()">창고 추가</button>
+    </div>
+    <button class="btn btn-p btn-sm" style="margin-top:.5rem;width:100%" onclick="saveWhNames()">이름 변경 저장</button>
   </div>
   <div class="card">
     <h3>원물 종류 관리</h3>
@@ -323,6 +328,35 @@ nav button.active{color:var(--primary);border-bottom-color:var(--primary);backgr
 </div>
 
 <div class="modal-ov" id="cModal"><div class="modal"><h3 id="cTitle"></h3><p id="cMsg" style="font-size:.9rem;color:var(--tl)"></p><div class="modal-act"><button class="btn btn-o" onclick="closeM()">취소</button><button class="btn btn-d" id="cBtn">확인</button></div></div></div>
+
+<!-- 재고 조정 모달 -->
+<div class="modal-ov" id="adjModal">
+  <div class="modal">
+    <h3>재고 조정</h3>
+    <div id="adjInfo" style="font-size:.82rem;color:var(--tl);margin-bottom:.8rem;padding:.5rem;background:#f8f9fa;border-radius:6px"></div>
+    <div class="fg"><label>실제 잔여 중량 (kg)</label><input type="number" id="adjKg" step="0.1" min="0" oninput="calcAdj()"></div>
+    <div class="prev">
+      <div class="r"><span>조정 후 채 수</span><span class="v" id="adjChai">-</span></div>
+    </div>
+    <div class="fg" style="margin-top:.6rem"><label>조정 사유 (메모)</label><input type="text" id="adjMemo" placeholder="예: 실측 재고 맞춤"></div>
+    <div class="modal-act">
+      <button class="btn btn-o" onclick="closeAdj()">취소</button>
+      <button class="btn btn-p" onclick="doAdj()">조정 저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 이력 수정 모달 -->
+<div class="modal-ov" id="editHistModal">
+  <div class="modal">
+    <h3 id="editHistTitle">이력 수정</h3>
+    <div id="editHistBody"></div>
+    <div class="modal-act">
+      <button class="btn btn-o" onclick="closeEditHist()">취소</button>
+      <button class="btn btn-p" onclick="doEditHist()">저장</button>
+    </div>
+  </div>
+</div>
 <div class="loading-ov" id="loadingOv">데이터 로딩 중...</div>
 <div class="toast" id="toast"></div>
 
@@ -461,6 +495,12 @@ async function svHist(h){
   if(!_sb){localStorage.setItem(SK_DATA,JSON.stringify(_data));return}
   await _sb.from('ginseng_history').insert(histToRow(h));
 }
+async function svUpdateHist(h){
+  const idx=_data.hist.findIndex(x=>x.id===h.id);
+  if(idx>=0)_data.hist[idx]=h;
+  if(!_sb){localStorage.setItem(SK_DATA,JSON.stringify(_data));return}
+  await _sb.from('ginseng_history').upsert(histToRow(h));
+}
 async function delLotDB(id){
   _data.lots=_data.lots.filter(l=>l.id!==id);
   if(!_sb){localStorage.setItem(SK_DATA,JSON.stringify(_data));return}
@@ -551,10 +591,13 @@ function renderDash(){
 }
 
 // ─── 입고 ───
+function floorHalf(n){return Math.floor(n*2)/2}
 function calcIn(){
-  const w=parseFloat($('inWeight').value)||0,ppu=parseFloat($('inPpu').value)||0;
-  const{net,chai}=calcChai(w);
-  $('pNet').textContent=w>0?net.toFixed(2)+' kg':'-';
+  const w=parseFloat($('inWeight').value)||0,boxes=parseFloat($('inBoxes').value)||0,ppu=parseFloat($('inPpu').value)||0;
+  const net=Math.round(Math.max(0,w-boxes*BW)*100)/100;
+  const chai=net>0?floorHalf(net/CW):0;
+  $('pTotalWt').textContent=w>0?w.toFixed(2)+' kg':'-';
+  $('pNet').textContent=w>0?net.toFixed(2)+' kg ('+w.toFixed(2)+' - '+(boxes*BW).toFixed(1)+')':'-';
   $('pChai').textContent=w>0?chai+' 채':'-';
   $('pPpu').textContent=ppu>0?fmtN(ppu)+' 원':'-';
   $('pTotal').textContent=(ppu>0&&chai>0)?chai+' 채 × '+fmtN(ppu)+' 원 = '+fmtN(ppu*chai)+' 원':'-';
@@ -562,19 +605,21 @@ function calcIn(){
 
 async function doInbound(){
   const d=db(),type=$('inTypeI').value.trim(),date=$('inDate').value,wh=$('inWh').value;
-  const weight=parseFloat($('inWeight').value),ppu=parseFloat($('inPpu').value)||0;
+  const weight=parseFloat($('inWeight').value),boxes=parseFloat($('inBoxes').value)||0,ppu=parseFloat($('inPpu').value)||0;
   if(!type)return toast('원물 종류를 입력하세요');
   if(!date)return toast('입고일을 입력하세요');
-  if(!weight||weight<=BW)return toast('총중량은 '+BW+'kg 초과여야 합니다');
-  if(!d.types.includes(type)){d.types.push(type);d.types.sort();await svConfig()}
-  const{net,chai}=calcChai(weight);
+  if(!weight||weight<=0)return toast('총중량을 입력하세요');
+  const net=Math.round(Math.max(0,weight-boxes*BW)*100)/100;
+  if(net<=0)return toast('박스 차감 후 중량이 0입니다');
+  const chai=floorHalf(net/CW);
   if(chai<=0)return toast('채 수가 0입니다');
+  if(!d.types.includes(type)){d.types.push(type);d.types.sort();await svConfig()}
   const totalAmt=ppu>0?ppu*chai:null;
   const lot={id:gid(),type,date,wh,totalWt:weight,netWt:net,chai,rem:chai,remKg:Math.round(chai*CW*100)/100,ppu:ppu||null,totalAmt,created:new Date().toISOString()};
   await svLot(lot);
   await svHist({id:gid(),act:'in',type,date,wh,qty:chai,kg:net,totalWt:weight,ppu:ppu||null,totalAmt,lotId:lot.id,created:new Date().toISOString()});
   toast(type+' '+chai+'채 ('+net+'kg) '+whName(wh)+' 입고 완료');
-  $('inWeight').value='';$('inPpu').value='';$('inTypeI').value='';calcIn();
+  $('inWeight').value='';$('inBoxes').value='';$('inPpu').value='';$('inTypeI').value='';calcIn();
 }
 
 // ─── 출고 ───
@@ -710,7 +755,7 @@ function renderInv(){
 function renderInvItem(d,type,lots,warn){
   lots.sort((a,b)=>a.date.localeCompare(b.date));
   const tc=Math.round(lots.reduce((s,l)=>s+l.rem,0)*10)/10,tk=Math.round(tc*CW*100)/100;
-  return'<div class="inv-item"><div class="inv-hd" onclick="this.nextElementSibling.classList.toggle(\'open\')"><span class="inv-name">'+esc(type)+'</span><div class="inv-rt"><div class="inv-total">'+tc+' 채</div><div class="inv-sub">'+tk+' kg</div></div></div><div class="inv-lots">'+lots.map(l=>{const pct=l.chai>0?(l.rem/l.chai*100):100,days=daysSince(l.date),ac=days>60?'age-old':days>warn?'age-mid':'age-ok';return'<div class="lot-r"><span class="lot-date">'+esc(l.date)+'</span><span class="lot-wh">'+esc(whName(l.wh))+'</span><div class="lot-bar"><div class="lot-fill" style="width:'+pct+'%"></div></div><span class="lot-info">'+l.rem+'/'+l.chai+' 채<br><span class="lot-info-s">'+l.remKg+'/'+Math.round(l.chai*CW*100)/100+' kg</span></span><span class="lot-age '+ac+'">'+days+'일</span></div>'}).join('')+'</div></div>';
+  return'<div class="inv-item"><div class="inv-hd" onclick="this.nextElementSibling.classList.toggle(\'open\')"><span class="inv-name">'+esc(type)+'</span><div class="inv-rt"><div class="inv-total">'+tc+' 채</div><div class="inv-sub">'+tk+' kg</div></div></div><div class="inv-lots">'+lots.map(l=>{const pct=l.chai>0?(l.rem/l.chai*100):100,days=daysSince(l.date),ac=days>60?'age-old':days>warn?'age-mid':'age-ok';return'<div class="lot-r"><span class="lot-date">'+esc(l.date)+'</span><span class="lot-wh">'+esc(whName(l.wh))+'</span><div class="lot-bar"><div class="lot-fill" style="width:'+pct+'%"></div></div><span class="lot-info">'+l.rem+'/'+l.chai+' 채<br><span class="lot-info-s">'+l.remKg+'/'+Math.round(l.chai*CW*100)/100+' kg</span></span><span class="lot-age '+ac+'">'+days+'일</span><button class="btn btn-o btn-sm" style="font-size:.68rem;padding:.15rem .4rem" onclick="event.stopPropagation();openAdj(\''+l.id+'\')">재고조정</button></div>'}).join('')+'</div></div>';
 }
 
 // ─── 이력 ───
@@ -722,18 +767,22 @@ function renderHist(){
   const c=$('histList');
   if(!items.length){c.innerHTML='<div style="text-align:center;padding:1rem;color:var(--tl)">이력 없음</div>';return}
   c.innerHTML=items.map(h=>{
-    const isIn=h.act==='in',isOut=h.act==='out',isTr=h.act==='transfer';
+    const isIn=h.act==='in',isOut=h.act==='out',isTr=h.act==='transfer',isAdj=h.act==='adjust';
     let det='';
     if(isIn)det='총중량 '+h.totalWt+'kg / 실중량 '+h.kg+'kg'+(h.ppu?' / 채당 '+fmtN(h.ppu)+'원':'')+(h.totalAmt?' / 총 '+fmtN(h.totalAmt)+'원':'');
     if(isOut){det=h.details?h.details.map(x=>x.lotDate+'('+x.kg+'kg)').join(', '):'';if(h.tag)det='<span class="tag tag-use">'+esc(h.tag)+'</span> '+det;if(h.memo)det+=' · '+esc(h.memo)}
     if(isTr)det=esc(whName(h.fromWh))+'→'+esc(whName(h.toWh))+(h.details?' / '+h.details.map(x=>x.lotDate+'('+x.kg+'kg)').join(', '):'');
-    const whI=isIn||isOut?' · '+esc(whName(h.wh)):'';
-    const cls=isIn?'in':isOut?'out':'tr';
-    const icon=isIn?'+':isOut?'-':'⇄';
-    const mainVal=isOut?h.qty:isTr?h.kg:h.qty;
+    if(isAdj)det=(h.memo||'재고 조정')+(h.details?' / '+h.details.before.remKg+'kg→'+h.details.after.remKg+'kg':'');
+    const whI=isIn||isOut||isAdj?' · '+esc(whName(h.wh)):'';
+    const cls=isIn?'in':isOut?'out':isAdj?'tr':'tr';
+    const icon=isIn?'+':isOut?'-':isAdj?'±':'⇄';
+    const actLabel=isIn?'입고':isOut?'출고':isTr?'이동':'재고조정';
+    const mainVal=isOut?h.qty:isTr?h.kg:h.qty||h.kg;
     const mainUnit=isOut?'kg':isTr?'kg':'채';
-    const sub=isIn?h.kg+'kg':isOut?h.chai+' 채':h.qty+' 채';
-    return'<div class="hist-item"><div><span class="hist-type">'+esc(h.type)+'</span><div class="hist-date">'+h.date+whI+'</div>'+(det?'<div class="hist-det">'+det+'</div>':'')+'</div><div class="hist-rt"><div class="hist-qty '+cls+'">'+icon+mainVal+' '+mainUnit+'</div><div class="hist-kg">'+sub+'</div></div></div>'
+    const sub=isIn?h.kg+'kg':isOut?h.chai+' 채':isTr?h.qty+' 채':h.kg+'kg';
+    const canEdit=isIn||isOut||isTr;
+    const editBtn=canEdit?'<button class="btn btn-o btn-sm" style="font-size:.68rem;padding:.15rem .4rem;margin-top:.3rem" onclick="openEditHist(\''+h.id+'\')">수정</button>':'';
+    return'<div class="hist-item"><div><span class="hist-type">'+esc(h.type)+'</span><span style="font-size:.7rem;color:var(--tl);margin-left:.3rem">['+actLabel+']</span><div class="hist-date">'+h.date+whI+'</div>'+(det?'<div class="hist-det">'+det+'</div>':'')+editBtn+'</div><div class="hist-rt"><div class="hist-qty '+cls+'">'+icon+mainVal+' '+mainUnit+'</div><div class="hist-kg">'+sub+'</div></div></div>'
   }).join('');
 }
 function refreshHFilt(){
@@ -755,6 +804,123 @@ function exportExcel(){
   XLSX.writeFile(wb,'인삼재고_'+today()+'.xlsx');toast('엑셀 내보내기 완료');
 }
 
+// ─── 재고 조정 ───
+let _adjLotId=null;
+function openAdj(lotId){
+  const lot=db().lots.find(l=>l.id===lotId);
+  if(!lot)return;
+  _adjLotId=lotId;
+  $('adjInfo').innerHTML='<b>'+esc(lot.type)+'</b> · '+lot.date+' · '+esc(whName(lot.wh))+'<br>현재 잔여: <b>'+lot.remKg+' kg</b> ('+lot.rem+' 채)';
+  $('adjKg').value=lot.remKg;
+  $('adjMemo').value='';
+  calcAdj();
+  $('adjModal').classList.add('open');
+}
+function calcAdj(){
+  const kg=parseFloat($('adjKg').value)||0;
+  $('adjChai').textContent=floorHalf(kg/CW)+' 채';
+}
+function closeAdj(){$('adjModal').classList.remove('open')}
+async function doAdj(){
+  const lot=db().lots.find(l=>l.id===_adjLotId);
+  if(!lot)return;
+  const newKg=parseFloat($('adjKg').value);
+  if(isNaN(newKg)||newKg<0)return toast('중량을 입력하세요');
+  const memo=$('adjMemo').value.trim()||'재고 조정';
+  const oldKg=lot.remKg,oldChai=lot.rem;
+  const newChai=floorHalf(newKg/CW);
+  lot.remKg=Math.round(newKg*100)/100;
+  lot.rem=newChai;
+  await svLot(lot);
+  await svHist({id:gid(),act:'adjust',type:lot.type,date:today(),wh:lot.wh,qty:newChai,kg:lot.remKg,memo,details:{lotId:_adjLotId,before:{remKg:oldKg,rem:oldChai},after:{remKg:lot.remKg,rem:newChai}},created:new Date().toISOString()});
+  toast('재고 조정 완료 ('+oldKg+'kg → '+lot.remKg+'kg)');
+  closeAdj();renderInv();renderDash();
+}
+
+// ─── 이력 수정 ───
+let _editHistId=null;
+function openEditHist(histId){
+  const d=db(),h=d.hist.find(x=>x.id===histId);
+  if(!h)return;
+  _editHistId=histId;
+  let title='이력 수정',body='';
+  if(h.act==='in'){
+    title='입고 이력 수정';
+    const whOpts=d.warehouses.map(w=>'<option value="'+w.id+'"'+(w.id===h.wh?' selected':'')+'>'+esc(w.name)+'</option>').join('');
+    body='<div class="fg"><label>원물 종류</label><input type="text" id="ehType" value="'+esc(h.type||'')+'"></div>'+
+      '<div class="row2"><div class="fg"><label>입고일</label><input type="date" id="ehDate" value="'+esc(h.date||'')+'"></div>'+
+      '<div class="fg"><label>창고</label><select id="ehWh">'+whOpts+'</select></div></div>'+
+      '<div class="row2"><div class="fg"><label>총중량 (kg)</label><input type="number" id="ehTotalWt" step="0.1" value="'+(h.totalWt||'')+'" oninput="calcEhIn()"></div>'+
+      '<div class="fg"><label>박스 수 (개)</label><input type="number" id="ehBoxes" step="1" min="0" value="0" oninput="calcEhIn()"></div></div>'+
+      '<div class="fg"><label>1채당 금액 (원)</label><input type="number" id="ehPpu" step="100" value="'+(h.ppu||'')+'"></div>'+
+      '<div class="prev"><div class="r"><span>박스 차감 후 중량</span><span class="v" id="ehNet">-</span></div><div class="r"><span>최종 채 수</span><span class="v" id="ehChai">-</span></div></div>';
+  } else if(h.act==='out'){
+    title='출고 이력 수정';
+    const tagOpts='<option value="">없음</option>'+d.tags.map(t=>'<option value="'+esc(t)+'"'+(t===h.tag?' selected':'')+'>'+esc(t)+'</option>').join('');
+    body='<div class="fg"><label>출고일</label><input type="date" id="ehDate" value="'+esc(h.date||'')+'"></div>'+
+      '<div class="fg"><label>용도 태그</label><select id="ehTag">'+tagOpts+'</select></div>'+
+      '<div class="fg"><label>메모</label><input type="text" id="ehMemo" value="'+esc(h.memo||'')+'"></div>';
+  } else if(h.act==='transfer'){
+    title='이동 이력 수정';
+    body='<div class="fg"><label>이동일</label><input type="date" id="ehDate" value="'+esc(h.date||'')+'"></div>'+
+      '<div class="fg"><label>메모</label><input type="text" id="ehMemo" value="'+esc(h.memo||'')+'"></div>';
+  } else {
+    toast('이 유형은 수정할 수 없습니다');return;
+  }
+  $('editHistTitle').textContent=title;
+  $('editHistBody').innerHTML=body;
+  if(h.act==='in')calcEhIn();
+  $('editHistModal').classList.add('open');
+}
+function calcEhIn(){
+  const w=parseFloat($('ehTotalWt').value)||0,boxes=parseFloat($('ehBoxes').value)||0;
+  const net=Math.round(Math.max(0,w-boxes*BW)*100)/100;
+  const chai=net>0?floorHalf(net/CW):0;
+  $('ehNet').textContent=net>0?net.toFixed(2)+' kg':'-';
+  $('ehChai').textContent=chai>0?chai+' 채':'-';
+}
+function closeEditHist(){$('editHistModal').classList.remove('open')}
+async function doEditHist(){
+  const d=db(),h=d.hist.find(x=>x.id===_editHistId);
+  if(!h)return;
+  if(h.act==='in'){
+    const type=$('ehType').value.trim();
+    const date=$('ehDate').value;
+    const wh=$('ehWh').value;
+    const totalWt=parseFloat($('ehTotalWt').value)||h.totalWt||0;
+    const boxes=parseFloat($('ehBoxes').value)||0;
+    const ppu=parseFloat($('ehPpu').value)||0;
+    if(!type)return toast('원물 종류를 입력하세요');
+    if(!date)return toast('날짜를 입력하세요');
+    const net=Math.round(Math.max(0,totalWt-boxes*BW)*100)/100;
+    const chai=net>0?floorHalf(net/CW):0;
+    h.type=type;h.date=date;h.wh=wh;h.totalWt=totalWt;h.kg=net;h.qty=chai;
+    h.ppu=ppu||null;h.totalAmt=ppu&&chai?ppu*chai:null;
+    await svUpdateHist(h);
+    const lot=d.lots.find(l=>l.id===h.lotId);
+    if(lot){
+      lot.type=type;lot.date=date;lot.wh=wh;lot.totalWt=totalWt;lot.netWt=net;
+      lot.chai=chai;lot.rem=Math.min(lot.rem,chai);
+      lot.remKg=Math.round(lot.rem*CW*100)/100;
+      lot.ppu=ppu||null;lot.totalAmt=ppu&&chai?ppu*chai:null;
+      await svLot(lot);
+    }
+    if(type&&!d.types.includes(type)){d.types.push(type);d.types.sort();await svConfig()}
+  } else if(h.act==='out'){
+    h.date=$('ehDate').value;
+    h.tag=$('ehTag').value||null;
+    h.memo=$('ehMemo').value.trim()||null;
+    await svUpdateHist(h);
+  } else if(h.act==='transfer'){
+    h.date=$('ehDate').value;
+    h.memo=$('ehMemo').value.trim()||null;
+    await svUpdateHist(h);
+  }
+  toast('수정 완료');
+  closeEditHist();
+  renderCurrent();if(_currentTab!=='history'&&_currentTab!=='inventory'){renderDash()}
+}
+
 // ─── 설정 ───
 function renderSets(){
   const d=db();
@@ -773,12 +939,38 @@ async function saveSets(){
   const d=db();d.sets.dec=$('sDec').checked;d.sets.warnDays=parseInt($('sWarnDays').value)||30;await svConfig();toast('설정 저장')
 }
 function renderWhEdit(){
-  const d=db();$('whEditList').innerHTML=d.warehouses.map(w=>'<div class="wh-edit-row"><span>'+esc(w.id)+'번</span><input type="text" value="'+esc(w.name)+'" data-wid="'+esc(w.id)+'"></div>').join('');
+  const d=db();
+  $('whEditList').innerHTML=d.warehouses.map(w=>{
+    const hasStock=d.lots.some(l=>l.rem>0&&l.wh===w.id);
+    const delBtn='<button class="btn btn-d btn-sm" style="font-size:.72rem;padding:.2rem .5rem" onclick="delWh(\''+esc(w.id)+'\')"'+(hasStock?' title="재고 있음"':'')+'>삭제</button>';
+    return'<div class="wh-edit-row"><input type="text" value="'+esc(w.name)+'" data-wid="'+esc(w.id)+'">'+delBtn+'</div>';
+  }).join('');
+}
+async function addWh(){
+  const name=$('newWhName').value.trim();
+  if(!name)return toast('창고 이름을 입력하세요');
+  const d=db();
+  const newId=Date.now().toString(36);
+  d.warehouses.push({id:newId,name});
+  await svConfig();
+  $('newWhName').value='';
+  renderWhEdit();fillAllWh();toast('"'+name+'" 창고 추가됨');
+}
+async function delWh(whId){
+  const d=db();
+  const wh=d.warehouses.find(w=>w.id===whId);
+  if(!wh)return;
+  const hasStock=d.lots.some(l=>l.rem>0&&l.wh===whId);
+  const msg=hasStock?'"'+wh.name+'" 창고에 재고가 있습니다. 그래도 삭제하시겠습니까?':'"'+wh.name+'" 창고를 삭제하시겠습니까?';
+  showC('창고 삭제',msg,async()=>{
+    d.warehouses=d.warehouses.filter(w=>w.id!==whId);
+    await svConfig();renderWhEdit();fillAllWh();toast('"'+wh.name+'" 창고 삭제됨');
+  });
 }
 async function saveWhNames(){
   const d=db();
   document.querySelectorAll('#whEditList input').forEach(inp=>{const wid=inp.dataset.wid,name=inp.value.trim();if(!name)return;const w=d.warehouses.find(x=>x.id===wid);if(w)w.name=name});
-  await svConfig();fillAllWh();toast('창고 이름 저장됨');
+  await svConfig();fillAllWh();renderWhEdit();toast('창고 이름 저장됨');
 }
 function renderTypeList(){const d=db();$('typeList').innerHTML=d.types.map(t=>'<span class="tag-item">'+esc(t)+' <span class="tag-rm" data-t="'+esc(t)+'" data-k="type">×</span></span>').join('')}
 function renderTagList(){const d=db();$('tagList').innerHTML=d.tags.map(t=>'<span class="tag-item">'+esc(t)+' <span class="tag-rm" data-t="'+esc(t)+'" data-k="tag">×</span></span>').join('')}
