@@ -200,7 +200,7 @@ nav button.active{color:var(--primary);border-bottom-color:var(--primary);backgr
       <div class="fg"><label>창고</label><select id="inWh"></select></div>
     </div>
     <div class="row3">
-      <div class="fg"><label>총중량 (kg)</label><input type="number" id="inWeight" step="0.1" min="0" placeholder="69.5" oninput="calcIn()"></div>
+      <div class="fg"><label>총중량 (kg)</label><input type="text" id="inWeight" inputmode="decimal" placeholder="10+10+10" oninput="calcIn()"></div>
       <div class="fg"><label>박스 수 (개)</label><input type="number" id="inBoxes" step="1" min="0" placeholder="3" oninput="calcIn()"></div>
       <div class="fg"><label>1채당 금액 (원)</label><input type="number" id="inPpu" step="100" min="0" placeholder="15000" oninput="calcIn()"></div>
     </div>
@@ -598,8 +598,9 @@ function renderDash(){
 // ─── 입고 ───
 function floorHalf(n){return Math.floor(n*2)/2}
 function toChai(kg){return Math.floor(kg/CW*2)/2}
+function evalSum(s){if(!s)return 0;const clean=s.replace(/[^0-9.+\-]/g,'');if(!clean)return 0;try{const v=clean.split('+').reduce((a,b)=>a+(parseFloat(b)||0),0);return isNaN(v)?0:Math.round(v*100)/100}catch(e){return 0}}
 function calcIn(){
-  const w=parseFloat($('inWeight').value)||0,boxes=parseFloat($('inBoxes').value)||0,ppu=parseFloat($('inPpu').value)||0;
+  const w=evalSum($('inWeight').value),boxes=parseFloat($('inBoxes').value)||0,ppu=parseFloat($('inPpu').value)||0;
   const net=Math.round(Math.max(0,w-boxes*BW)*100)/100;
   const chai=net>0?toChai(net):0;
   $('pTotalWt').textContent=w>0?w.toFixed(2)+' kg':'-';
@@ -611,7 +612,7 @@ function calcIn(){
 
 async function doInbound(){
   const d=db(),type=$('inTypeI').value.trim(),date=$('inDate').value,wh=$('inWh').value;
-  const weight=parseFloat($('inWeight').value),boxes=parseFloat($('inBoxes').value)||0,ppu=parseFloat($('inPpu').value)||0;
+  const weight=evalSum($('inWeight').value),boxes=parseFloat($('inBoxes').value)||0,ppu=parseFloat($('inPpu').value)||0;
   if(!type)return toast('원물 종류를 입력하세요');
   if(!date)return toast('입고일을 입력하세요');
   if(!weight||weight<=0)return toast('총중량을 입력하세요');
