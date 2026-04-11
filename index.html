@@ -221,7 +221,7 @@ nav button.active{color:var(--primary);border-bottom-color:var(--primary);backgr
   <div class="card">
     <h3>출고 (사용)</h3>
     <div class="fg"><label>원물 종류</label><div class="combo" id="outTypeC"><input type="text" id="outTypeI" placeholder="종류명 입력..." autocomplete="off"><span class="combo-arrow">&#9660;</span><div class="combo-dd" id="outTypeD"></div></div></div>
-    <div class="fg"><label>창고</label><select id="outWh" onchange="renderOutLots()"></select></div>
+    <div class="fg"><label>창고</label><select id="outWh" onchange="$('outTypeI').value='';renderOutLots()"></select></div>
     <div class="fg"><label>출고 LOT 선택 (사용할 kg 입력)</label><div id="outLotList" class="lot-select"></div></div>
     <div class="prev">
       <div class="r"><span>총 출고 kg</span><span class="v" id="oKg">-</span></div>
@@ -1093,7 +1093,7 @@ async function init(){
   $('inDate').value=today();$('outDate').value=today();$('trDate').value=today();
   fillAllWh();
   setupCombo('inTypeI','inTypeD','inTypeC',null);
-  setupCombo('outTypeI','outTypeD','outTypeC',()=>renderOutLots(),d=>[...new Set(d.lots.filter(l=>l.remKg>0).map(l=>l.type))]);
+  setupCombo('outTypeI','outTypeD','outTypeC',()=>renderOutLots(),d=>{const wh=$('outWh').value;return[...new Set(d.lots.filter(l=>l.remKg>0&&(!wh||l.wh===wh)).map(l=>l.type))]});
   setupCombo('trTypeI','trTypeD','trTypeC',()=>renderTrInfo(),d=>{const from=$('trFrom').value;return[...new Set(d.lots.filter(l=>l.remKg>0&&(!from||l.wh===from)).map(l=>l.type))]});
   $('outTypeI').addEventListener('input',renderOutLots);
   $('trTypeI').addEventListener('input',renderTrInfo);
