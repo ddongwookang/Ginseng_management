@@ -243,7 +243,7 @@ nav button.active{color:var(--primary);border-bottom-color:var(--primary);backgr
     <h3>창고 간 이동</h3>
     <div class="fg"><label>원물 종류</label><div class="combo" id="trTypeC"><input type="text" id="trTypeI" placeholder="종류명 입력..." autocomplete="off"><span class="combo-arrow">&#9660;</span><div class="combo-dd" id="trTypeD"></div></div></div>
     <div class="row2">
-      <div class="fg"><label>출발 창고</label><select id="trFrom" onchange="renderTrInfo()"></select></div>
+      <div class="fg"><label>출발 창고</label><select id="trFrom" onchange="$('trTypeI').value='';renderTrInfo()"></select></div>
       <div class="fg"><label>도착 창고</label><select id="trTo"></select></div>
     </div>
     <div class="fg"><label>이동할 중량 (kg)</label><input type="number" id="trKg" step="0.1" min="0" placeholder="7.5" oninput="calcTr()"></div>
@@ -559,16 +559,17 @@ function fillWh(selId,inclAll){
 function fillAllWh(){fillWh('invWhFilter',true);fillWh('inWh',false);fillWh('outWh',false);fillWh('trFrom',false);fillWh('trTo',false)}
 
 // ─── 콤보박스 ───
-function setupCombo(iId,dId,cId,onSel){
+function setupCombo(iId,dId,cId,onSel,typesFn){
   const inp=$(iId),dd=$(dId),ar=document.querySelector('#'+cId+' .combo-arrow');
+  const stockOnly=!!typesFn;
   let hl=-1;
-  function opts(q){const d=db(),ql=q.trim().toLowerCase();let f=ql?d.types.filter(t=>t.toLowerCase().includes(ql)):[...d.types];f.sort();if(ql&&!d.types.some(t=>t.toLowerCase()===ql))f.push('__NEW__'+q.trim());return f}
-  function render(o){hl=-1;if(!o.length){dd.classList.remove('open');return}dd.innerHTML=o.map((x,i)=>{if(x.startsWith('__NEW__'))return'<div class="combo-opt new" data-i="'+i+'" data-v="'+esc(x.slice(7))+'">+ "'+esc(x.slice(7))+'" 추가</div>';return'<div class="combo-opt" data-i="'+i+'" data-v="'+esc(x)+'"><span class="combo-opt-name">'+esc(x)+'</span><span class="combo-opt-del" data-del="'+esc(x)+'">×</span></div>'}).join('');dd.classList.add('open')}
-  function pick(v){inp.value=v;dd.classList.remove('open');const d=db();if(!d.types.includes(v)){d.types.push(v);d.types.sort();svConfig()}if(onSel)onSel(v)}
+  function opts(q){const d=db(),types=typesFn?typesFn(d):d.types,ql=q.trim().toLowerCase();let f=ql?types.filter(t=>t.toLowerCase().includes(ql)):[...types];f.sort();if(!stockOnly&&ql&&!d.types.some(t=>t.toLowerCase()===ql))f.push('__NEW__'+q.trim());return f}
+  function render(o){hl=-1;if(!o.length){dd.classList.remove('open');return}dd.innerHTML=o.map((x,i)=>{if(x.startsWith('__NEW__'))return'<div class="combo-opt new" data-i="'+i+'" data-v="'+esc(x.slice(7))+'">+ "'+esc(x.slice(7))+'" 추가</div>';if(stockOnly)return'<div class="combo-opt" data-i="'+i+'" data-v="'+esc(x)+'"><span class="combo-opt-name">'+esc(x)+'</span></div>';return'<div class="combo-opt" data-i="'+i+'" data-v="'+esc(x)+'"><span class="combo-opt-name">'+esc(x)+'</span><span class="combo-opt-del" data-del="'+esc(x)+'">×</span></div>'}).join('');dd.classList.add('open')}
+  function pick(v){inp.value=v;dd.classList.remove('open');const d=db();if(!stockOnly&&!d.types.includes(v)){d.types.push(v);d.types.sort();svConfig()}if(onSel)onSel(v)}
   inp.addEventListener('input',function(){render(opts(this.value))});
   inp.addEventListener('focus',function(){render(opts(this.value))});
   inp.addEventListener('keydown',function(e){const items=dd.querySelectorAll('.combo-opt');if(!dd.classList.contains('open')||!items.length)return;if(e.key==='ArrowDown'){e.preventDefault();hl=Math.min(hl+1,items.length-1);items.forEach((el,i)=>el.classList.toggle('hl',i===hl))}else if(e.key==='ArrowUp'){e.preventDefault();hl=Math.max(hl-1,0);items.forEach((el,i)=>el.classList.toggle('hl',i===hl))}else if(e.key==='Enter'){e.preventDefault();hl>=0&&hl<items.length?pick(items[hl].dataset.v):this.value.trim()&&pick(this.value.trim())}else if(e.key==='Escape')dd.classList.remove('open')});
-  dd.addEventListener('click',e=>{const del=e.target.closest('.combo-opt-del');if(del){e.stopPropagation();const name=del.dataset.del;const d=db();if(d.lots.some(l=>l.type===name&&l.rem>0))return toast('재고 남아있어 삭제 불가');d.types=d.types.filter(t=>t!==name);svConfig();render(opts(inp.value));toast(name+' 삭제됨');return}const o=e.target.closest('.combo-opt');if(o)pick(o.dataset.v)});
+  dd.addEventListener('click',e=>{if(!stockOnly){const del=e.target.closest('.combo-opt-del');if(del){e.stopPropagation();const name=del.dataset.del;const d=db();if(d.lots.some(l=>l.type===name&&l.rem>0))return toast('재고 남아있어 삭제 불가');d.types=d.types.filter(t=>t!==name);svConfig();render(opts(inp.value));toast(name+' 삭제됨');return}}const o=e.target.closest('.combo-opt');if(o)pick(o.dataset.v)});
   ar.addEventListener('click',()=>{if(dd.classList.contains('open'))dd.classList.remove('open');else{inp.focus();render(opts(''))}});
   document.addEventListener('click',e=>{if(!e.target.closest('#'+cId))dd.classList.remove('open')});
 }
@@ -1092,8 +1093,8 @@ async function init(){
   $('inDate').value=today();$('outDate').value=today();$('trDate').value=today();
   fillAllWh();
   setupCombo('inTypeI','inTypeD','inTypeC',null);
-  setupCombo('outTypeI','outTypeD','outTypeC',()=>renderOutLots());
-  setupCombo('trTypeI','trTypeD','trTypeC',()=>renderTrInfo());
+  setupCombo('outTypeI','outTypeD','outTypeC',()=>renderOutLots(),d=>[...new Set(d.lots.filter(l=>l.remKg>0).map(l=>l.type))]);
+  setupCombo('trTypeI','trTypeD','trTypeC',()=>renderTrInfo(),d=>{const from=$('trFrom').value;return[...new Set(d.lots.filter(l=>l.remKg>0&&(!from||l.wh===from)).map(l=>l.type))]});
   $('outTypeI').addEventListener('input',renderOutLots);
   $('trTypeI').addEventListener('input',renderTrInfo);
   // Supabase 자동 재연결
