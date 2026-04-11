@@ -674,9 +674,11 @@ async function doOutbound(){
     const kg=parseFloat(inp.value)||0;if(kg<=0)return;
     const lid=inp.dataset.lid,lot=d.lots.find(l=>l.id===lid);if(!lot)return;
     if(kg>lot.remKg+0.01){err=lot.date+' LOT: '+kg+'kg 초과 (잔여 '+lot.remKg+'kg)';return}
-    restores.push({lotId:lid,remKg:lot.remKg,rem:lot.rem});
+    restores.push({lotId:lid,remKg:lot.remKg,rem:lot.rem,boxes:lot.boxes||0});
     lot.remKg=Math.round(Math.max(0,lot.remKg-kg)*100)/100;
     lot.rem=toChai(lot.remKg);
+    const boxUsed=Math.floor(kg/BW);
+    if(boxUsed>0)lot.boxes=Math.max(0,(lot.boxes||0)-boxUsed);
     const chai=toChai(kg);
     changedLots.push(lot);details.push({lotId:lid,lotDate:lot.date,kg,chai});totalKg+=kg;
   });
@@ -771,8 +773,8 @@ function renderInv(){
 }
 function renderInvItem(d,type,lots,warn){
   lots.sort((a,b)=>a.date.localeCompare(b.date));
-  const tc=Math.round(lots.reduce((s,l)=>s+l.rem,0)*100)/100,tk=Math.round(lots.reduce((s,l)=>s+(l.remKg||0),0)*100)/100;
-  return'<div class="inv-item"><div class="inv-hd" onclick="this.nextElementSibling.classList.toggle(\'open\')"><span class="inv-name">'+esc(type)+'</span><div class="inv-rt"><div class="inv-total">'+tc+' 채</div><div class="inv-sub">'+tk+' kg</div></div></div><div class="inv-lots">'+lots.map(l=>{const pct=l.chai>0?(l.rem/l.chai*100):100,days=daysSince(l.date),ac=days>60?'age-old':days>warn?'age-mid':'age-ok';return'<div class="lot-r"><span class="lot-date">'+esc(l.date)+'</span><span class="lot-wh">'+esc(whName(l.wh))+'</span><div class="lot-bar"><div class="lot-fill" style="width:'+pct+'%"></div></div><span class="lot-info">'+l.rem+'/'+l.chai+' 채<br><span class="lot-info-s">'+l.remKg+'/'+Math.round(l.chai*CW*100)/100+' kg</span></span><span class="lot-age '+ac+'">'+days+'일</span><button class="btn btn-o btn-sm" style="font-size:.68rem;padding:.15rem .4rem" onclick="event.stopPropagation();openAdj(\''+l.id+'\')">재고조정</button></div>'}).join('')+'</div></div>';
+  const tc=Math.round(lots.reduce((s,l)=>s+l.rem,0)*100)/100,tk=Math.round(lots.reduce((s,l)=>s+(l.remKg||0),0)*100)/100,tb=lots.reduce((s,l)=>s+(l.boxes||0),0);
+  return'<div class="inv-item"><div class="inv-hd" onclick="this.nextElementSibling.classList.toggle(\'open\')"><span class="inv-name">'+esc(type)+'</span><div class="inv-rt"><div class="inv-total">'+tc+' 채</div><div class="inv-sub">'+tk+' kg / '+tb+' 박스</div></div></div><div class="inv-lots">'+lots.map(l=>{const pct=l.chai>0?(l.rem/l.chai*100):100,days=daysSince(l.date),ac=days>60?'age-old':days>warn?'age-mid':'age-ok';return'<div class="lot-r"><span class="lot-date">'+esc(l.date)+'</span><span class="lot-wh">'+esc(whName(l.wh))+'</span><div class="lot-bar"><div class="lot-fill" style="width:'+pct+'%"></div></div><span class="lot-info">'+l.rem+'/'+l.chai+' 채<br><span class="lot-info-s">'+l.remKg+'/'+Math.round(l.chai*CW*100)/100+' kg</span></span><span class="lot-age '+ac+'">'+days+'일</span><button class="btn btn-o btn-sm" style="font-size:.68rem;padding:.15rem .4rem" onclick="event.stopPropagation();openAdj(\''+l.id+'\')">재고조정</button></div>'}).join('')+'</div></div>';
 }
 
 // ─── 이력 ───
@@ -1037,10 +1039,10 @@ async function doUndo(){
       await delHistDB(a.histId);
       toast('입고 취소됨');
     }else if(a.type==='out'){
-      // 출고 취소: LOT 잔량 복구 + 이력 삭제
+      // 출고 취소: LOT 잔량+박스 복구 + 이력 삭제
       for(const r of a.restores){
         const lot=db().lots.find(l=>l.id===r.lotId);
-        if(lot){lot.remKg=r.remKg;lot.rem=r.rem;await svLot(lot)}
+        if(lot){lot.remKg=r.remKg;lot.rem=r.rem;lot.boxes=r.boxes;await svLot(lot)}
       }
       await delHistDB(a.histId);
       toast('출고 취소됨');
@@ -1070,8 +1072,22 @@ async function delHistDB(id){
 }
 
 // ─── 초기화 ───
+async function migrateLotBoxes(){
+  const d=db();let changed=false;
+  d.lots.forEach(l=>{
+    if(l.boxes===undefined||l.boxes===null){
+      l.boxes=(l.totalWt&&l.netWt)?Math.round((l.totalWt-l.netWt)/BW):0;
+      changed=true;
+    }
+  });
+  if(changed){
+    if(!_sb)localStorage.setItem(SK_DATA,JSON.stringify(_data));
+    else await _sb.from('ginseng_lots').upsert(d.lots.filter(l=>l.boxes!==undefined).map(lotToRow));
+  }
+}
 async function init(){
   await loadData();
+  await migrateLotBoxes();
   $('inDate').value=today();$('outDate').value=today();$('trDate').value=today();
   fillAllWh();
   setupCombo('inTypeI','inTypeD','inTypeC',null);
