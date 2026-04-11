@@ -369,9 +369,14 @@ nav button.active{color:var(--primary);border-bottom-color:var(--primary);backgr
     <button class="btn btn-p btn-sm" style="margin-top:.5rem;width:100%" onclick="saveWhNames()">이름 변경 저장</button>
   </div>
   <div class="card">
-    <h3>원물 종류 관리</h3>
+    <h3>수삼 원물 종류 관리</h3>
     <div class="tag-list" id="typeList"></div>
-    <div class="add-row"><input type="text" id="newType" placeholder="새 종류"><button class="btn btn-p btn-sm" onclick="addType()">추가</button></div>
+    <div class="add-row"><input type="text" id="newType" placeholder="새 수삼 종류"><button class="btn btn-p btn-sm" onclick="addType()">추가</button></div>
+  </div>
+  <div class="card">
+    <h3>원료 종류 관리</h3>
+    <div class="tag-list" id="rawTypeList"></div>
+    <div class="add-row"><input type="text" id="newRawType" placeholder="새 원료 종류"><button class="btn btn-p btn-sm" onclick="addRawType()">추가</button></div>
   </div>
   <div class="card">
     <h3>출고 용도 태그 관리</h3>
@@ -438,7 +443,7 @@ let _lastAction=null, _toastTimer=null;
 let _inCat='fresh', _outCat='fresh', _trCat='fresh', _invCat='fresh', _dashCat='fresh';
 
 // ─── 기본 데이터 ───
-function defData(){return{sets:{dec:false,warnDays:30},types:['직삼','곡삼','미삼','세삼','피삼'],tags:['제조용','판매'],warehouses:[{id:'1',name:'1창고'},{id:'2',name:'2창고'},{id:'3',name:'3창고'}],lots:[],hist:[]}}
+function defData(){return{sets:{dec:false,warnDays:30},types:['직삼','곡삼','미삼','세삼','피삼'],rawTypes:[],tags:['제조용','판매'],warehouses:[{id:'1',name:'1창고'},{id:'2',name:'2창고'},{id:'3',name:'3창고'}],lots:[],hist:[]}}
 function today(){return new Date().toISOString().slice(0,10)}
 function gid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function daysSince(d){return Math.floor((new Date()-new Date(d))/(1000*60*60*24))}
@@ -506,6 +511,7 @@ async function loadData(){
   if(!_sb){
     const raw=localStorage.getItem(SK_DATA);
     if(raw){try{_data=JSON.parse(raw)}catch{_data=defData()}}else{_data=defData()}
+    if(!_data.rawTypes)_data.rawTypes=[];
     migrateLocal();
     return;
   }
@@ -520,6 +526,7 @@ async function loadData(){
     _data={
       sets:cfg?.sets||{dec:false,warnDays:30},
       types:cfg?.types||['직삼','곡삼','미삼','세삼','피삼'],
+      rawTypes:cfg?.raw_types||[],
       tags:cfg?.tags||['제조용','판매'],
       warehouses:cfg?.warehouses||[{id:'1',name:'1창고'},{id:'2',name:'2창고'},{id:'3',name:'3창고'}],
       lots:(lotsR.data||[]).map(rowToLot),
@@ -545,7 +552,7 @@ function migrateLocal(){
 // ─── 데이터 저장 ───
 async function svConfig(){
   if(!_sb){localStorage.setItem(SK_DATA,JSON.stringify(_data));return}
-  await _sb.from('ginseng_config').upsert({id:1,types:_data.types,tags:_data.tags,warehouses:_data.warehouses,sets:_data.sets});
+  await _sb.from('ginseng_config').upsert({id:1,types:_data.types,raw_types:_data.rawTypes||[],tags:_data.tags,warehouses:_data.warehouses,sets:_data.sets});
 }
 async function svLot(lot){
   const idx=_data.lots.findIndex(l=>l.id===lot.id);
@@ -636,17 +643,21 @@ function fillWh(selId,inclAll){
 function fillAllWh(){fillWh('invWhFilter',true);fillWh('inWh',false);fillWh('outWh',false);fillWh('trFrom',false);fillWh('trTo',false)}
 
 // ─── 콤보박스 ───
-function setupCombo(iId,dId,cId,onSel,typesFn){
+// typesFn: 표시할 종류 목록 반환 (null이면 d.types)
+// listFn: 추가/삭제할 배열 반환 (null이면 stockOnly)
+function setupCombo(iId,dId,cId,onSel,typesFn,listFn){
   const inp=$(iId),dd=$(dId),ar=document.querySelector('#'+cId+' .combo-arrow');
-  const stockOnly=!!typesFn;
+  const stockOnly=!!typesFn&&!listFn;
+  const canManage=!stockOnly;
   let hl=-1;
-  function opts(q){const d=db(),types=typesFn?typesFn(d):d.types,ql=q.trim().toLowerCase();let f=ql?types.filter(t=>t.toLowerCase().includes(ql)):[...types];f.sort();if(!stockOnly&&ql&&!d.types.some(t=>t.toLowerCase()===ql))f.push('__NEW__'+q.trim());return f}
-  function render(o){hl=-1;if(!o.length){dd.classList.remove('open');return}dd.innerHTML=o.map((x,i)=>{if(x.startsWith('__NEW__'))return'<div class="combo-opt new" data-i="'+i+'" data-v="'+esc(x.slice(7))+'">+ "'+esc(x.slice(7))+'" 추가</div>';if(stockOnly)return'<div class="combo-opt" data-i="'+i+'" data-v="'+esc(x)+'"><span class="combo-opt-name">'+esc(x)+'</span></div>';return'<div class="combo-opt" data-i="'+i+'" data-v="'+esc(x)+'"><span class="combo-opt-name">'+esc(x)+'</span><span class="combo-opt-del" data-del="'+esc(x)+'">×</span></div>'}).join('');dd.classList.add('open')}
-  function pick(v){inp.value=v;dd.classList.remove('open');const d=db();if(!stockOnly&&!d.types.includes(v)){d.types.push(v);d.types.sort();svConfig()}if(onSel)onSel(v)}
+  function getList(){return listFn?listFn(db()):db().types}
+  function opts(q){const d=db(),types=typesFn?typesFn(d):d.types,ql=q.trim().toLowerCase();let f=ql?types.filter(t=>t.toLowerCase().includes(ql)):[...types];f.sort();if(canManage&&ql&&!getList().some(t=>t.toLowerCase()===ql))f.push('__NEW__'+q.trim());return f}
+  function render(o){hl=-1;if(!o.length){dd.classList.remove('open');return}dd.innerHTML=o.map((x,i)=>{if(x.startsWith('__NEW__'))return'<div class="combo-opt new" data-i="'+i+'" data-v="'+esc(x.slice(7))+'">+ "'+esc(x.slice(7))+'" 추가</div>';if(!canManage)return'<div class="combo-opt" data-i="'+i+'" data-v="'+esc(x)+'"><span class="combo-opt-name">'+esc(x)+'</span></div>';return'<div class="combo-opt" data-i="'+i+'" data-v="'+esc(x)+'"><span class="combo-opt-name">'+esc(x)+'</span><span class="combo-opt-del" data-del="'+esc(x)+'">×</span></div>'}).join('');dd.classList.add('open')}
+  function pick(v){inp.value=v;dd.classList.remove('open');if(canManage){const list=getList();if(!list.includes(v)){list.push(v);list.sort();svConfig()}}if(onSel)onSel(v)}
   inp.addEventListener('input',function(){render(opts(this.value))});
   inp.addEventListener('focus',function(){render(opts(this.value))});
   inp.addEventListener('keydown',function(e){const items=dd.querySelectorAll('.combo-opt');if(!dd.classList.contains('open')||!items.length)return;if(e.key==='ArrowDown'){e.preventDefault();hl=Math.min(hl+1,items.length-1);items.forEach((el,i)=>el.classList.toggle('hl',i===hl))}else if(e.key==='ArrowUp'){e.preventDefault();hl=Math.max(hl-1,0);items.forEach((el,i)=>el.classList.toggle('hl',i===hl))}else if(e.key==='Enter'){e.preventDefault();hl>=0&&hl<items.length?pick(items[hl].dataset.v):this.value.trim()&&pick(this.value.trim())}else if(e.key==='Escape')dd.classList.remove('open')});
-  dd.addEventListener('click',e=>{if(!stockOnly){const del=e.target.closest('.combo-opt-del');if(del){e.stopPropagation();const name=del.dataset.del;const d=db();if(d.lots.some(l=>l.type===name&&l.rem>0))return toast('재고 남아있어 삭제 불가');d.types=d.types.filter(t=>t!==name);svConfig();render(opts(inp.value));toast(name+' 삭제됨');return}}const o=e.target.closest('.combo-opt');if(o)pick(o.dataset.v)});
+  dd.addEventListener('click',e=>{if(canManage){const del=e.target.closest('.combo-opt-del');if(del){e.stopPropagation();const name=del.dataset.del;const d=db();if(d.lots.some(l=>l.type===name&&l.rem>0))return toast('재고 남아있어 삭제 불가');const list=getList();const idx=list.indexOf(name);if(idx>=0)list.splice(idx,1);svConfig();render(opts(inp.value));toast(name+' 삭제됨');return}}const o=e.target.closest('.combo-opt');if(o)pick(o.dataset.v)});
   ar.addEventListener('click',()=>{if(dd.classList.contains('open'))dd.classList.remove('open');else{inp.focus();render(opts(''))}});
   document.addEventListener('click',e=>{if(!e.target.closest('#'+cId))dd.classList.remove('open')});
 }
@@ -750,7 +761,8 @@ async function doInboundRaw(){
   const net=Math.round(Math.max(0,weight-deduct)*100)/100;
   if(net<=0)return toast('보자기 피 차감 후 중량이 0입니다');
   const geun=toGeun(net);
-  if(!d.types.includes(type)){d.types.push(type);d.types.sort();await svConfig()}
+  if(!d.rawTypes)d.rawTypes=[];
+  if(!d.rawTypes.includes(type)){d.rawTypes.push(type);d.rawTypes.sort();await svConfig()}
   const totalAmt=ppu>0?Math.round(ppu*geun):null;
   const lot={id:gid(),cat:'raw',type,date,wh,totalWt:weight,netWt:net,chai:0,rem:0,remKg:net,boxes:0,ppu:ppu||null,totalAmt,created:new Date().toISOString()};
   await svLot(lot);
@@ -1138,7 +1150,7 @@ async function doEditHist(){
         await svLot(lot);
       }
     }
-    if(type&&!d.types.includes(type)){d.types.push(type);d.types.sort();await svConfig()}
+    if(type){if(isFresh){if(!d.types.includes(type)){d.types.push(type);d.types.sort();await svConfig()}}else{if(!d.rawTypes)d.rawTypes=[];if(!d.rawTypes.includes(type)){d.rawTypes.push(type);d.rawTypes.sort();await svConfig()}}}
   } else if(h.act==='out'){
     h.date=$('ehDate').value;
     h.tag=$('ehTag').value||null;
@@ -1164,7 +1176,7 @@ function renderSets(){
   else banner.innerHTML='<div class="sb-status local">⚠ 로컬 저장 중 - 이 기기에서만 데이터가 보입니다</div>';
   const creds=JSON.parse(localStorage.getItem(SK_CREDS)||'null');
   if(creds){$('sbUrl').value=creds.url||'';$('sbKey').value=creds.key||''}
-  renderWhEdit();renderTypeList();renderTagList();
+  renderWhEdit();renderTypeList();renderRawTypeList();renderTagList();
 }
 async function saveSets(){
   const d=db();d.sets.dec=$('sDec').checked;d.sets.warnDays=parseInt($('sWarnDays').value)||30;await svConfig();toast('설정 저장')
@@ -1204,14 +1216,17 @@ async function saveWhNames(){
   await svConfig();fillAllWh();renderWhEdit();toast('창고 이름 저장됨');
 }
 function renderTypeList(){const d=db();$('typeList').innerHTML=d.types.map(t=>'<span class="tag-item">'+esc(t)+' <span class="tag-rm" data-t="'+esc(t)+'" data-k="type">×</span></span>').join('')}
+function renderRawTypeList(){const d=db();$('rawTypeList').innerHTML=(d.rawTypes||[]).map(t=>'<span class="tag-item">'+esc(t)+' <span class="tag-rm" data-t="'+esc(t)+'" data-k="rawType">×</span></span>').join('')}
 function renderTagList(){const d=db();$('tagList').innerHTML=d.tags.map(t=>'<span class="tag-item">'+esc(t)+' <span class="tag-rm" data-t="'+esc(t)+'" data-k="tag">×</span></span>').join('')}
 document.addEventListener('click',async e=>{
   if(!e.target.classList.contains('tag-rm'))return;
   const name=e.target.dataset.t,kind=e.target.dataset.k,d=db();
-  if(kind==='type'){if(d.lots.some(l=>l.type===name&&l.rem>0))return toast('재고 남아있어 삭제 불가');d.types=d.types.filter(t=>t!==name);await svConfig();renderTypeList();toast(name+' 삭제')}
+  if(kind==='type'){if(d.lots.some(l=>l.type===name&&l.rem>0&&(l.cat||'fresh')==='fresh'))return toast('재고 남아있어 삭제 불가');d.types=d.types.filter(t=>t!==name);await svConfig();renderTypeList();toast(name+' 삭제')}
+  if(kind==='rawType'){if(d.lots.some(l=>l.type===name&&l.rem>0&&l.cat==='raw'))return toast('재고 남아있어 삭제 불가');if(!d.rawTypes)d.rawTypes=[];d.rawTypes=d.rawTypes.filter(t=>t!==name);await svConfig();renderRawTypeList();toast(name+' 삭제')}
   if(kind==='tag'){d.tags=d.tags.filter(t=>t!==name);await svConfig();renderTagList();toast(name+' 삭제')}
 });
 async function addType(){const i=$('newType'),n=i.value.trim();if(!n)return;const d=db();if(d.types.includes(n))return toast('이미 존재');d.types.push(n);d.types.sort();await svConfig();i.value='';renderTypeList();toast(n+' 추가')}
+async function addRawType(){const i=$('newRawType'),n=i.value.trim();if(!n)return;const d=db();if(!d.rawTypes)d.rawTypes=[];if(d.rawTypes.includes(n))return toast('이미 존재');d.rawTypes.push(n);d.rawTypes.sort();await svConfig();i.value='';renderRawTypeList();toast(n+' 추가')}
 async function addTag(){const i=$('newTag'),n=i.value.trim();if(!n)return;const d=db();if(d.tags.includes(n))return toast('이미 존재');d.tags.push(n);await svConfig();i.value='';renderTagList();renderOutTags();toast(n+' 추가')}
 
 // ─── 데이터 관리 ───
@@ -1314,7 +1329,7 @@ async function init(){
   await migrateLotCat();
   $('inDate').value=today();$('outDate').value=today();$('trDate').value=today();
   fillAllWh();
-  setupCombo('inTypeI','inTypeD','inTypeC',null);
+  setupCombo('inTypeI','inTypeD','inTypeC',null,d=>_inCat==='raw'?(d.rawTypes||[]):d.types,d=>_inCat==='raw'?(d.rawTypes||(d.rawTypes=[])):d.types);
   setupCombo('outTypeI','outTypeD','outTypeC',()=>renderOutLots(),d=>{const wh=$('outWh').value,cat=_outCat;return[...new Set(d.lots.filter(l=>(l.cat||'fresh')===cat&&l.remKg>0&&(!wh||l.wh===wh)).map(l=>l.type))]});
   setupCombo('trTypeI','trTypeD','trTypeC',()=>renderTrInfo(),d=>{const from=$('trFrom').value,cat=_trCat;return[...new Set(d.lots.filter(l=>(l.cat||'fresh')===cat&&l.remKg>0&&(!from||l.wh===from)).map(l=>l.type))]});
   $('outTypeI').addEventListener('input',renderOutLots);
