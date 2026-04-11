@@ -139,8 +139,10 @@ nav button.active{color:var(--primary);border-bottom-color:var(--primary);backgr
 .modal h3{margin-bottom:.8rem;font-size:1rem}
 .modal-act{display:flex;gap:.4rem;margin-top:1rem}
 .modal-act .btn{flex:1}
-.toast{position:fixed;bottom:1.2rem;left:50%;transform:translateX(-50%) translateY(80px);background:var(--pd);color:#fff;padding:.6rem 1.2rem;border-radius:8px;font-size:.82rem;font-weight:500;z-index:200;transition:transform .3s;box-shadow:0 3px 10px rgba(0,0,0,.2)}
+.toast{position:fixed;bottom:1.2rem;left:50%;transform:translateX(-50%) translateY(80px);background:var(--pd);color:#fff;padding:.6rem 1.2rem;border-radius:8px;font-size:.82rem;font-weight:500;z-index:200;transition:transform .3s;box-shadow:0 3px 10px rgba(0,0,0,.2);display:flex;align-items:center;gap:.8rem}
 .toast.show{transform:translateX(-50%) translateY(0)}
+.toast-undo{background:rgba(255,255,255,.25);color:#fff;border:1px solid rgba(255,255,255,.4);border-radius:4px;padding:.2rem .6rem;font-size:.78rem;font-weight:600;cursor:pointer;white-space:nowrap}
+.toast-undo:hover{background:rgba(255,255,255,.4)}
 .search-bar{margin-bottom:.6rem}
 .search-bar input{width:100%;padding:.45rem .6rem;border:1px solid var(--bdr);border-radius:6px;font-size:.82rem}
 .lot-select{margin:.5rem 0}
@@ -371,6 +373,7 @@ const $=id=>document.getElementById(id);
 // ─── 전역 상태 ───
 let _sb=null, _data=null, _currentTab='dashboard';
 let _sbConnected=false, _selectedTag='', _realtimeCh=null;
+let _lastAction=null, _toastTimer=null;
 
 // ─── 기본 데이터 ───
 function defData(){return{sets:{dec:false,warnDays:30},types:['직삼','곡삼','미삼','세삼','피삼'],tags:['제조용','판매'],warehouses:[{id:'1',name:'1창고'},{id:'2',name:'2창고'},{id:'3',name:'3창고'}],lots:[],hist:[]}}
@@ -383,8 +386,8 @@ function db(){return _data||defData()}
 function whName(id){const d=db(),w=d.warehouses.find(x=>x.id===id);return w?w.name:id+'창고'}
 
 // ─── 매핑 ───
-function lotToRow(l){return{id:l.id,type:l.type,date:l.date,wh:l.wh,total_wt:l.totalWt||null,net_wt:l.netWt||null,chai:l.chai,rem:l.rem,rem_kg:l.remKg,ppu:l.ppu||null,total_amt:l.totalAmt||null,from_transfer:l.fromTransfer||false,orig_lot_id:l.origLotId||null}}
-function rowToLot(r){return{id:r.id,type:r.type,date:r.date,wh:r.wh,totalWt:r.total_wt,netWt:r.net_wt,chai:r.chai,rem:r.rem,remKg:r.rem_kg,ppu:r.ppu,totalAmt:r.total_amt,fromTransfer:r.from_transfer,origLotId:r.orig_lot_id,created:r.created_at}}
+function lotToRow(l){return{id:l.id,type:l.type,date:l.date,wh:l.wh,total_wt:l.totalWt||null,net_wt:l.netWt||null,chai:l.chai,rem:l.rem,rem_kg:l.remKg,boxes:l.boxes||0,ppu:l.ppu||null,total_amt:l.totalAmt||null,from_transfer:l.fromTransfer||false,orig_lot_id:l.origLotId||null}}
+function rowToLot(r){return{id:r.id,type:r.type,date:r.date,wh:r.wh,totalWt:r.total_wt,netWt:r.net_wt,chai:r.chai,rem:r.rem,remKg:r.rem_kg,boxes:r.boxes||0,ppu:r.ppu,totalAmt:r.total_amt,fromTransfer:r.from_transfer,origLotId:r.orig_lot_id,created:r.created_at}}
 function histToRow(h){return{id:h.id,act:h.act,type:h.type,date:h.date,wh:h.wh||null,from_wh:h.fromWh||null,to_wh:h.toWh||null,qty:h.qty||null,kg:h.kg||null,chai:h.chai||null,total_wt:h.totalWt||null,ppu:h.ppu||null,total_amt:h.totalAmt||null,tag:h.tag||null,memo:h.memo||null,lot_id:h.lotId||null,details:h.details||null}}
 function rowToHist(r){return{id:r.id,act:r.act,type:r.type,date:r.date,wh:r.wh,fromWh:r.from_wh,toWh:r.to_wh,qty:r.qty,kg:r.kg,chai:r.chai,totalWt:r.total_wt,ppu:r.ppu,totalAmt:r.total_amt,tag:r.tag,memo:r.memo,lotId:r.lot_id,details:r.details,created:r.created_at}}
 
@@ -577,10 +580,12 @@ function renderDash(){
   const tc=Math.round(al.reduce((s,l)=>s+l.rem,0)*100)/100;
   const tk=Math.round(al.reduce((s,l)=>s+(l.remKg||0),0)*100)/100;
   const whC={};d.warehouses.forEach(w=>whC[w.id]=0);al.forEach(l=>{whC[l.wh]=(whC[l.wh]||0)+l.rem});
+  const totalBoxes=al.reduce((s,l)=>s+(l.boxes||0),0);
   $('dashCards').innerHTML=
     '<div class="dash-card"><div class="dash-num">'+new Set(al.map(l=>l.type)).size+'</div><div class="dash-label">원물 종류</div></div>'+
     '<div class="dash-card"><div class="dash-num">'+tc+'</div><div class="dash-label">총 재고 (채)</div></div>'+
     '<div class="dash-card"><div class="dash-num">'+tk+'</div><div class="dash-label">총 재고 (kg)</div></div>'+
+    '<div class="dash-card"><div class="dash-num">'+totalBoxes+'</div><div class="dash-label">총 박스 수</div></div>'+
     '<div class="dash-card"><div class="dash-num">'+al.length+'</div><div class="dash-label">활성 LOT 수</div></div>'+
     d.warehouses.map(w=>'<div class="dash-card"><div class="dash-num">'+Math.round((whC[w.id]||0)*10)/10+'</div><div class="dash-label">'+esc(w.name)+' (채)</div></div>').join('');
   const warn=d.sets.warnDays||30;
@@ -616,10 +621,12 @@ async function doInbound(){
   if(chai<=0)return toast('채 수가 0입니다');
   if(!d.types.includes(type)){d.types.push(type);d.types.sort();await svConfig()}
   const totalAmt=ppu>0?ppu*chai:null;
-  const lot={id:gid(),type,date,wh,totalWt:weight,netWt:net,chai,rem:chai,remKg:net,ppu:ppu||null,totalAmt,created:new Date().toISOString()};
+  const lot={id:gid(),type,date,wh,totalWt:weight,netWt:net,chai,rem:chai,remKg:net,boxes:boxes||0,ppu:ppu||null,totalAmt,created:new Date().toISOString()};
   await svLot(lot);
-  await svHist({id:gid(),act:'in',type,date,wh,qty:chai,kg:net,totalWt:weight,ppu:ppu||null,totalAmt,lotId:lot.id,created:new Date().toISOString()});
-  toast(type+' '+chai+'채 ('+net+'kg) '+whName(wh)+' 입고 완료');
+  const hid=gid();
+  await svHist({id:hid,act:'in',type,date,wh,qty:chai,kg:net,totalWt:weight,ppu:ppu||null,totalAmt,lotId:lot.id,created:new Date().toISOString()});
+  _lastAction={type:'in',lotId:lot.id,histId:hid};
+  toast(type+' '+chai+'채 ('+net+'kg) '+whName(wh)+' 입고 완료',true);
   $('inWeight').value='';$('inBoxes').value='';$('inPpu').value='';$('inTypeI').value='';calcIn();
 }
 
@@ -661,12 +668,13 @@ async function doOutbound(){
   if(!type)return toast('원물 종류를 입력하세요');
   if(!date)return toast('출고일을 입력하세요');
   const inputs=document.querySelectorAll('#outLotList input[type=number]');
-  let totalKg=0,details=[],changedLots=[],err=null;
+  let totalKg=0,details=[],changedLots=[],restores=[],err=null;
   inputs.forEach(inp=>{
     if(err)return;
     const kg=parseFloat(inp.value)||0;if(kg<=0)return;
     const lid=inp.dataset.lid,lot=d.lots.find(l=>l.id===lid);if(!lot)return;
     if(kg>lot.remKg+0.01){err=lot.date+' LOT: '+kg+'kg 초과 (잔여 '+lot.remKg+'kg)';return}
+    restores.push({lotId:lid,remKg:lot.remKg,rem:lot.rem});
     lot.remKg=Math.round(Math.max(0,lot.remKg-kg)*100)/100;
     lot.rem=toChai(lot.remKg);
     const chai=toChai(kg);
@@ -676,8 +684,10 @@ async function doOutbound(){
   if(totalKg<=0)return toast('출고할 kg을 입력하세요');
   const wh=$('outWh').value,chai=Math.round(totalKg/CW*10)/10;
   await svManyLots(changedLots);
-  await svHist({id:gid(),act:'out',type,date,wh,qty:Math.round(totalKg*100)/100,chai,tag:tag||null,memo:memo||null,details,created:new Date().toISOString()});
-  toast(type+' '+Math.round(totalKg*100)/100+'kg ('+chai+'채) 출고 완료');
+  const hid=gid();
+  await svHist({id:hid,act:'out',type,date,wh,qty:Math.round(totalKg*100)/100,chai,tag:tag||null,memo:memo||null,details,created:new Date().toISOString()});
+  _lastAction={type:'out',histId:hid,restores};
+  toast(type+' '+Math.round(totalKg*100)/100+'kg ('+chai+'채) 출고 완료',true);
   inputs.forEach(i=>i.value='');$('outMemo').value='';_selectedTag='';
   renderOutLots();renderOutTags();
 }
@@ -710,11 +720,12 @@ async function doTransfer(){
   const lots=d.lots.filter(l=>l.type===type&&l.wh===from&&l.remKg>0).sort((a,b)=>a.date.localeCompare(b.date));
   const totalKg=Math.round(lots.reduce((s,l)=>s+(l.remKg||0),0)*100)/100;
   if(kg>totalKg+0.01)return toast('재고 부족! 현재 '+totalKg+'kg ('+toChai(totalKg)+'채)');
-  let remainKg=kg;const details=[],changedLots=[],newLots=[];
+  let remainKg=kg;const details=[],changedLots=[],newLots=[],restores=[];
   for(const lot of lots){
     if(remainKg<=0.001)break;
     const takeKg=Math.round(Math.min(lot.remKg,remainKg)*100)/100;
     const dbLot=d.lots.find(l=>l.id===lot.id);
+    restores.push({lotId:dbLot.id,remKg:dbLot.remKg,rem:dbLot.rem});
     dbLot.remKg=Math.round(Math.max(0,dbLot.remKg-takeKg)*100)/100;
     dbLot.rem=toChai(dbLot.remKg);
     changedLots.push(dbLot);
@@ -724,8 +735,10 @@ async function doTransfer(){
   }
   const chai=toChai(kg);
   await svManyLots([...changedLots,...newLots]);
-  await svHist({id:gid(),act:'transfer',type,date,fromWh:from,toWh:to,qty:chai,kg,details,created:new Date().toISOString()});
-  toast(type+' '+kg+'kg '+whName(from)+'→'+whName(to)+' 이동 완료');
+  const hid=gid();
+  await svHist({id:hid,act:'transfer',type,date,fromWh:from,toWh:to,qty:chai,kg,details,created:new Date().toISOString()});
+  _lastAction={type:'transfer',histId:hid,restores,newLotIds:newLots.map(l=>l.id)};
+  toast(type+' '+kg+'kg '+whName(from)+'→'+whName(to)+' 이동 완료',true);
   $('trKg').value='';renderTrInfo();
 }
 
@@ -735,8 +748,8 @@ function renderInv(){
   fillWh('invWhFilter',true);$('invWhFilter').value=whF;
   const c=$('invList'),sc=$('invWhSummary'),warn=d.sets.warnDays||30;
   if(!whF){
-    const wt={},wk={};d.lots.filter(l=>l.remKg>0).forEach(l=>{wt[l.wh]=(wt[l.wh]||0)+l.rem;wk[l.wh]=(wk[l.wh]||0)+(l.remKg||0)});
-    sc.innerHTML='<div class="wh-summary">'+d.warehouses.map(w=>{const ch=Math.round((wt[w.id]||0)*100)/100,kg=Math.round((wk[w.id]||0)*100)/100;return'<div class="wh-sum-card"><div class="wh-sum-name">'+esc(w.name)+'</div><div class="wh-sum-val">'+ch+' 채</div><div class="wh-sum-kg">'+kg+' kg</div></div>'}).join('')+'</div>';
+    const wt={},wk={},wb={};d.lots.filter(l=>l.remKg>0).forEach(l=>{wt[l.wh]=(wt[l.wh]||0)+l.rem;wk[l.wh]=(wk[l.wh]||0)+(l.remKg||0);wb[l.wh]=(wb[l.wh]||0)+(l.boxes||0)});
+    sc.innerHTML='<div class="wh-summary">'+d.warehouses.map(w=>{const ch=Math.round((wt[w.id]||0)*100)/100,kg=Math.round((wk[w.id]||0)*100)/100,bx=wb[w.id]||0;return'<div class="wh-sum-card"><div class="wh-sum-name">'+esc(w.name)+'</div><div class="wh-sum-val">'+ch+' 채</div><div class="wh-sum-kg">'+kg+' kg / '+bx+' 박스</div></div>'}).join('')+'</div>';
     let html='';
     for(const w of d.warehouses){
       const wl=d.lots.filter(l=>l.rem>0&&l.wh===w.id&&(!search||l.type.toLowerCase().includes(search)));
@@ -836,8 +849,10 @@ async function doAdj(){
   lot.remKg=Math.round(newKg*100)/100;
   lot.rem=newChai;
   await svLot(lot);
-  await svHist({id:gid(),act:'adjust',type:lot.type,date:today(),wh:lot.wh,qty:newChai,kg:lot.remKg,memo,details:{lotId:_adjLotId,before:{remKg:oldKg,rem:oldChai},after:{remKg:lot.remKg,rem:newChai}},created:new Date().toISOString()});
-  toast('재고 조정 완료 ('+oldKg+'kg → '+lot.remKg+'kg)');
+  const hid=gid();
+  await svHist({id:hid,act:'adjust',type:lot.type,date:today(),wh:lot.wh,qty:newChai,kg:lot.remKg,memo,details:{lotId:_adjLotId,before:{remKg:oldKg,rem:oldChai},after:{remKg:lot.remKg,rem:newChai}},created:new Date().toISOString()});
+  _lastAction={type:'adjust',histId:hid,lotId:_adjLotId,oldRemKg:oldKg,oldRem:oldChai};
+  toast('재고 조정 완료 ('+oldKg+'kg → '+lot.remKg+'kg)',true);
   closeAdj();renderInv();renderDash();
 }
 
@@ -997,7 +1012,62 @@ function confirmReset(){showC('전체 초기화','모든 데이터가 삭제됩�
 function setLoading(on){$('loadingOv').classList.toggle('on',on)}
 function showC(t,m,fn){$('cTitle').textContent=t;$('cMsg').textContent=m;$('cBtn').onclick=()=>{closeM();fn()};$('cModal').classList.add('open')}
 function closeM(){$('cModal').classList.remove('open')}
-function toast(m){const el=$('toast');el.textContent=m;el.classList.add('show');clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove('show'),2800)}
+function toast(m,undoable){
+  const el=$('toast');
+  clearTimeout(_toastTimer);
+  if(undoable&&_lastAction){
+    el.innerHTML=esc(m)+' <button class="toast-undo" onclick="doUndo()">실행취소</button>';
+    _toastTimer=setTimeout(()=>{el.classList.remove('show');_lastAction=null},5000);
+  }else{
+    el.textContent=m;_lastAction=null;
+    _toastTimer=setTimeout(()=>el.classList.remove('show'),2800);
+  }
+  el.classList.add('show');
+}
+
+// ─── 실행취소 ───
+async function doUndo(){
+  if(!_lastAction)return;
+  const a=_lastAction;_lastAction=null;
+  $('toast').classList.remove('show');
+  try{
+    if(a.type==='in'){
+      // 입고 취소: LOT 삭제 + 이력 삭제
+      await delLotDB(a.lotId);
+      await delHistDB(a.histId);
+      toast('입고 취소됨');
+    }else if(a.type==='out'){
+      // 출고 취소: LOT 잔량 복구 + 이력 삭제
+      for(const r of a.restores){
+        const lot=db().lots.find(l=>l.id===r.lotId);
+        if(lot){lot.remKg=r.remKg;lot.rem=r.rem;await svLot(lot)}
+      }
+      await delHistDB(a.histId);
+      toast('출고 취소됨');
+    }else if(a.type==='transfer'){
+      // 이동 취소: 원래 LOT 복구 + 새 LOT 삭제 + 이력 삭제
+      for(const r of a.restores){
+        const lot=db().lots.find(l=>l.id===r.lotId);
+        if(lot){lot.remKg=r.remKg;lot.rem=r.rem;await svLot(lot)}
+      }
+      for(const nid of a.newLotIds){await delLotDB(nid)}
+      await delHistDB(a.histId);
+      toast('이동 취소됨');
+    }else if(a.type==='adjust'){
+      // 조정 취소: 이전 잔량 복구 + 이력 삭제
+      const lot=db().lots.find(l=>l.id===a.lotId);
+      if(lot){lot.remKg=a.oldRemKg;lot.rem=a.oldRem;await svLot(lot)}
+      await delHistDB(a.histId);
+      toast('재고 조정 취소됨');
+    }
+    renderCurrent();renderDash();
+  }catch(e){toast('취소 실패: '+e.message)}
+}
+async function delHistDB(id){
+  _data.hist=_data.hist.filter(h=>h.id!==id);
+  if(!_sb){localStorage.setItem(SK_DATA,JSON.stringify(_data));return}
+  await _sb.from('ginseng_history').delete().eq('id',id);
+}
 
 // ─── 초기화 ───
 async function init(){
