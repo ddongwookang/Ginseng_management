@@ -60,5 +60,8 @@ alter publication supabase_realtime add table ginseng_config;
 ALTER TABLE ginseng_lots ADD COLUMN IF NOT EXISTS cat text DEFAULT 'fresh';
 ALTER TABLE ginseng_history ADD COLUMN IF NOT EXISTS cat text DEFAULT 'fresh';
 
--- 7. 원료 종류 별도 관리 컬럼 추가
+-- 7. 박스 수 컬럼 추가
+ALTER TABLE ginseng_lots ADD COLUMN IF NOT EXISTS boxes float8 DEFAULT 0;
+
+-- 8. 원료 종류 별도 관리 컬럼 추가
 ALTER TABLE ginseng_config ADD COLUMN IF NOT EXISTS raw_types text[] DEFAULT '{}';

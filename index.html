@@ -1046,7 +1046,7 @@ async function doAdj(){
   await svLot(lot);
   const hid=gid();
   await svHist({id:hid,cat:lot.cat||'fresh',act:'adjust',type:lot.type,date:today(),wh:lot.wh,qty:newChai,kg:lot.remKg,memo,details:{lotId:_adjLotId,before:{remKg:oldKg,rem:oldChai},after:{remKg:lot.remKg,rem:newChai}},created:new Date().toISOString()});
-  _lastAction={type:'adjust',histId:hid,lotId:_adjLotId,oldRemKg:oldKg,oldRem:oldChai};
+  _lastAction={type:'adjust',histId:hid,lotId:_adjLotId,oldRemKg:oldKg,oldRem:oldChai,oldBoxes:lot.boxes||0};
   toast('재고 조정 완료 ('+oldKg+'kg → '+lot.remKg+'kg)',true);
   closeAdj();renderInv();renderDash();
 }
@@ -1278,10 +1278,11 @@ async function doUndo(){
       toast('이동 취소됨');
     }else if(a.type==='adjust'){
       const lot=db().lots.find(l=>l.id===a.lotId);
-      if(lot){lot.remKg=a.oldRemKg;lot.rem=a.oldRem;await svLot(lot)}
+      if(lot){lot.remKg=a.oldRemKg;lot.rem=a.oldRem;if(a.oldBoxes!==undefined)lot.boxes=a.oldBoxes;await svLot(lot)}
       await delHistDB(a.histId);
       toast('재고 조정 취소됨');
     }
+    if(_sb)await loadData();
     renderCurrent();renderDash();
   }catch(e){toast('취소 실패: '+e.message)}
 }
