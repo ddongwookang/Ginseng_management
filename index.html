@@ -682,10 +682,12 @@ function renderDash(){
       d.warehouses.map(w=>'<div class="dash-card"><div class="dash-num">'+Math.round((whC[w.id]||0)*10)/10+'</div><div class="dash-label">'+esc(w.name)+' (채)</div></div>').join('');
   }else{
     const tk=Math.round(al.reduce((s,l)=>s+(l.remKg||0),0)*100)/100;
+    const totalBoji=al.reduce((s,l)=>s+(l.boxes||0),0);
     const whK={};d.warehouses.forEach(w=>whK[w.id]=0);al.forEach(l=>{whK[l.wh]=(whK[l.wh]||0)+(l.remKg||0)});
     $('dashCards').innerHTML=
       '<div class="dash-card"><div class="dash-num">'+new Set(al.map(l=>l.type)).size+'</div><div class="dash-label">원료 종류</div></div>'+
       '<div class="dash-card"><div class="dash-num">'+tk+'</div><div class="dash-label">총 재고 (kg)</div></div>'+
+      '<div class="dash-card"><div class="dash-num">'+totalBoji+'</div><div class="dash-label">총 보자기 수</div></div>'+
       '<div class="dash-card"><div class="dash-num">'+al.length+'</div><div class="dash-label">활성 LOT 수</div></div>'+
       d.warehouses.map(w=>{const v=Math.round((whK[w.id]||0)*100)/100;return'<div class="dash-card"><div class="dash-num">'+v+'</div><div class="dash-label">'+esc(w.name)+' (kg)</div></div>'}).join('');
   }
@@ -764,7 +766,7 @@ async function doInboundRaw(){
   if(!d.rawTypes)d.rawTypes=[];
   if(!d.rawTypes.includes(type)){d.rawTypes.push(type);d.rawTypes.sort();await svConfig()}
   const totalAmt=ppu>0?Math.round(ppu*geun):null;
-  const lot={id:gid(),cat:'raw',type,date,wh,totalWt:weight,netWt:net,chai:0,rem:0,remKg:net,boxes:0,ppu:ppu||null,totalAmt,created:new Date().toISOString()};
+  const lot={id:gid(),cat:'raw',type,date,wh,totalWt:weight,netWt:net,chai:0,rem:0,remKg:net,boxes:boji,ppu:ppu||null,totalAmt,created:new Date().toISOString()};
   await svLot(lot);
   const hid=gid();
   await svHist({id:hid,cat:'raw',act:'in',type,date,wh,qty:0,kg:net,totalWt:weight,ppu:ppu||null,totalAmt,lotId:lot.id,created:new Date().toISOString()});
